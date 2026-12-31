@@ -1,21 +1,18 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
-  Background,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
-  type NodeTypes,
-} from '@xyflow/react';
-import { X } from 'lucide-react';
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Clock,
+  ExternalLink,
+  GitPullRequest,
+  Globe,
+  X,
+} from 'lucide-react';
 import type { CommitNodeData, GraphPayload } from '@git-pensive/shared';
-import { buildFlowElements, type LayoutOrientation } from '../utils/layoutDag';
-import { CommitNode } from './CommitNode';
-
-const nodeTypes: NodeTypes = {
-  commitNode: CommitNode,
-};
+import type { LayoutOrientation } from '../utils/layoutDag';
+import { WIZARD_SPRING } from './AmbientMotes';
 
 interface GraphCanvasProps {
   graph: GraphPayload;
@@ -30,49 +27,245 @@ interface GraphCanvasProps {
   darkMode: boolean;
 }
 
-function InnerGraphCanvas({
+const NODE_RADIUS = 19;
+const ARROW_GAP = NODE_RADIUS + 10;
+const STEP_X = 160;
+const STEP_Y = 124;
+const BAND_GAP = 184;
+const PAD_X = 144;
+const PAD_Y = 132;
+
+function relativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d`;
+  return new Date(iso).toLocaleDateString();
+}
+
+export function GraphCanvas({
   graph,
   filteredCommits,
-  orientation,
   selectedSha,
   focusSha,
   highlightedShas,
   highlightLabel,
   onClearHighlight,
   onSelectCommit,
-  darkMode,
 }: GraphCanvasProps) {
-  const { fitView, setCenter, getNode } = useReactFlow();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [containerWidth, setContainerWidth] = useState(1060);
 
-  const { nodes, edges } = useMemo(
-    () =>
-      buildFlowElements(filteredCommits, graph.edges, graph.branches, {
-        orientation,
-        selectedSha,
-        highlightedShas,
-      }),
-    [filteredCommits, graph.edges, graph.branches, orientation, selectedSha, highlightedShas]
-  );
-
+  // Measure viewport width so rows always fit horizontally with zero horizontal scroll
   useEffect(() => {
-    const t = setTimeout(() => {
-      fitView({ padding: 0.2, duration: 350, maxZoom: 1 });
-    }, 60);
-    return () => clearTimeout(t);
-  }, [graph.repo.id, orientation, fitView]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
+  const branchColorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const b of graph.branches) {
+      map.set(b.name, b.color);
+    }
+    return map;
+  }, [graph.branches]);
+
+  const colsPerRow = useMemo(() => {
+    const usable = Math.max(320, containerWidth - PAD_X * 2 - 24);
+    return Math.max(3, Math.min(7, Math.floor(usable / STEP_X) + 1));
+  }, [containerWidth]);
+
+  const { orderedCommits, positions, metaBySha, canvasWidth, canvasHeight } = useMemo(() => {
+    // Chronological oldest -> newest so rows flow naturally top-to-bottom like a serpentine map
+    const ordered = [...filteredCommits].sort(
+      (a, b) => new Date(a.committedAt).getTime() - new Date(b.committedAt).getTime()
+    );
+
+    const uniqueLanes = Array.from(new Set(ordered.map((c) => c.lane))).sort((a, b) => a - b);
+    const compactLaneMap = new Map<number, number>();
+    uniqueLanes.forEach((l, idx) => compactLaneMap.set(l, idx));
+
+    // Group commits into row bands
+    const bandCount = Math.max(1, Math.ceil(ordered.length / colsPerRow));
+    const maxLanePerBand: number[] = Array(bandCount).fill(0);
+
+    ordered.forEach((c, idx) => {
+      const band = Math.floor(idx / colsPerRow);
+      const lane = compactLaneMap.get(c.lane) ?? 0;
+      if (lane > maxLanePerBand[band]) {
+        maxLanePerBand[band] = lane;
+      }
+    });
+
+    // Compute vertical Y offset for each band so parallel branches never overlap the next row
+    const bandTopY: number[] = [];
+    let cursorY = PAD_Y;
+    for (let b = 0; b < bandCount; b++) {
+      bandTopY.push(cursorY);
+      cursorY += maxLanePerBand[b] * STEP_Y + BAND_GAP;
+    }
+
+    const activeCols = Math.min(ordered.length || 1, colsPerRow);
+    const width = PAD_X * 2 + Math.max(0, activeCols - 1) * STEP_X;
+    const height = Math.max(320, cursorY - BAND_GAP + PAD_Y);
+
+    const posMap = new Map<string, { x: number; y: number }>();
+    const metaMap = new Map<
+      string,
+      { band: number; colInBand: number; visualCol: number; lane: number }
+    >();
+
+    ordered.forEach((c, idx) => {
+      const band = Math.floor(idx / colsPerRow);
+      const colInBand = idx % colsPerRow;
+      const isReversed = band % 2 === 1;
+      const visualCol = isReversed ? activeCols - 1 - colInBand : colInBand;
+      const lane = compactLaneMap.get(c.lane) ?? 0;
+
+      posMap.set(c.sha, {
+        x: PAD_X + visualCol * STEP_X,
+        y: bandTopY[band] + lane * STEP_Y,
+      });
+      metaMap.set(c.sha, { band, colInBand, visualCol, lane });
+    });
+
+    return {
+      orderedCommits: ordered,
+      positions: posMap,
+      metaBySha: metaMap,
+      canvasWidth: width,
+      canvasHeight: height,
+    };
+  }, [filteredCommits, colsPerRow]);
+
+  const hasHighlight = highlightedShas.size > 0;
+
+  // Build overlap-free directional arrows with dedicated tracks & generous breathing room
+  const edgePaths = useMemo(() => {
+    const paths: Array<{
+      id: string;
+      d: string;
+      highlighted: boolean;
+      dimmed: boolean;
+      isMerge: boolean;
+    }> = [];
+
+    const sameRowArcTrack = new Map<string, number>();
+    const turnTrack = new Map<string, number>();
+
+    for (const edge of graph.edges) {
+      // edge.source is child, edge.target is parent -> flow chronologically parent -> child
+      const from = positions.get(edge.target);
+      const to = positions.get(edge.source);
+      const fromMeta = metaBySha.get(edge.target);
+      const toMeta = metaBySha.get(edge.source);
+      if (!from || !to || !fromMeta || !toMeta) continue;
+
+      let d: string;
+      if (fromMeta.band === toMeta.band) {
+        const goingRight = to.x >= from.x;
+        const dir = goingRight ? 1 : -1;
+        const dxCenter = Math.abs(to.x - from.x);
+        const spanSteps = Math.max(1, Math.round(dxCenter / STEP_X));
+
+        if (from.y === to.y) {
+          if (spanSteps === 1) {
+            // Adjacent commit on same branch: crisp straight arrow with clean breathing gaps at both rims
+            const startX = from.x + dir * (NODE_RADIUS + 8);
+            const endX = to.x - dir * ARROW_GAP;
+            d = `M ${startX} ${from.y} L ${endX} ${to.y}`;
+          } else {
+            // Multi-step skip/merge on same row: dedicated staggered high arc well above circles
+            const key = `${fromMeta.band}:${fromMeta.lane}`;
+            const trackIdx = sameRowArcTrack.get(key) ?? 0;
+            sameRowArcTrack.set(key, trackIdx + 1);
+
+            const startX = from.x + dir * (NODE_RADIUS * 0.55);
+            const startY = from.y - NODE_RADIUS - 6;
+            const endX = to.x - dir * (NODE_RADIUS * 0.72);
+            const endY = to.y - NODE_RADIUS - 9;
+            const midX = (startX + endX) / 2;
+            const arcHeight = Math.min(126, 54 + trackIdx * 22 + Math.min(spanSteps * 10, 30));
+            d = `M ${startX} ${startY} Q ${midX} ${from.y - arcHeight} ${endX} ${endY}`;
+          }
+        } else {
+          // Cross-lane branch fork or merge within the same row band
+          const startX = from.x + dir * (NODE_RADIUS + 6);
+          const endX = to.x - dir * ARROW_GAP;
+          const dx = Math.max(44, Math.abs(endX - startX));
+          const ctrl = Math.min(dx * 0.54, 84) * dir;
+          d = `M ${startX} ${from.y} C ${startX + ctrl} ${from.y}, ${endX - ctrl} ${to.y}, ${endX} ${to.y}`;
+        }
+      } else {
+        // Serpentine wrap-around U-turn from one row band down to another, with concentric non-overlapping tracks
+        const wrapRight = fromMeta.band % 2 === 0;
+        const turnKey = `${fromMeta.band}:${wrapRight ? 'R' : 'L'}`;
+        const trackIdx = turnTrack.get(turnKey) ?? 0;
+        turnTrack.set(turnKey, trackIdx + 1);
+
+        const yStagger = trackIdx * 7;
+        const outerMargin = 72 + trackIdx * 24;
+
+        if (wrapRight) {
+          const startX = from.x + NODE_RADIUS + 7;
+          const endX = to.x + ARROW_GAP;
+          const turnX = Math.max(from.x, to.x) + outerMargin;
+          d = `M ${startX} ${from.y + yStagger} C ${turnX} ${from.y + yStagger}, ${turnX} ${to.y - yStagger}, ${endX} ${to.y - yStagger}`;
+        } else {
+          const startX = from.x - NODE_RADIUS - 7;
+          const endX = to.x - ARROW_GAP;
+          const turnX = Math.min(from.x, to.x) - outerMargin;
+          d = `M ${startX} ${from.y + yStagger} C ${turnX} ${from.y + yStagger}, ${turnX} ${to.y - yStagger}, ${endX} ${to.y - yStagger}`;
+        }
+      }
+
+      const edgeHighlighted =
+        hasHighlight && highlightedShas.has(edge.source) && highlightedShas.has(edge.target);
+
+      paths.push({
+        id: edge.id,
+        d,
+        highlighted: edgeHighlighted,
+        dimmed: hasHighlight && !edgeHighlighted,
+        isMerge: edge.isMergeEdge,
+      });
+    }
+
+    return paths;
+  }, [graph.edges, positions, metaBySha, hasHighlight, highlightedShas]);
+
+  // Auto-scroll vertically to latest commits (bottom) when opening a repo
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [graph.repo.id, orderedCommits.length]);
+
+  // Smoothly scroll focused commit into view
   useEffect(() => {
     if (!focusSha) return;
-    const node = getNode(focusSha);
-    if (node) {
-      setCenter(node.position.x + 137, node.position.y + 60, { zoom: 1.05, duration: 480 });
+    const nodeEl = nodeRefs.current.get(focusSha);
+    if (nodeEl) {
+      nodeEl.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
     }
-  }, [focusSha, getNode, setCenter]);
+  }, [focusSha]);
 
-  if (filteredCommits.length === 0) {
+  if (orderedCommits.length === 0) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center p-8 text-center animate-fade-in-up">
-        <p className="font-serif-display text-lg">No commit threads match your filters.</p>
+        <p className="font-serif-display text-xl">Nothing revealed by that spell.</p>
         <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
           Clear the search query or choose another branch in the bar above.
         </p>
@@ -81,10 +274,18 @@ function InnerGraphCanvas({
   }
 
   return (
-    <div className="relative h-full w-full" style={{ backgroundColor: 'var(--bg-canvas)' }}>
+    <div
+      className="relative flex h-full w-full flex-col overflow-hidden"
+      style={{
+        backgroundColor: 'var(--bg-canvas)',
+        backgroundImage: 'radial-gradient(var(--border-hairline) 1.2px, transparent 1.2px)',
+        backgroundSize: '24px 24px',
+      }}
+    >
+      {/* Comparison highlight banner */}
       {highlightLabel && (
         <div
-          className="animate-fade-in-up absolute left-1/2 top-4 z-10 -translate-x-1/2 flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium shadow-lg"
+          className="animate-fade-in-up absolute left-1/2 top-4 z-20 -translate-x-1/2 flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium shadow-lg"
           style={{
             backgroundColor: 'var(--bg-elevated)',
             borderColor: 'var(--accent)',
@@ -102,37 +303,354 @@ function InnerGraphCanvas({
         </div>
       )}
 
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodeClick={(_evt, node) => {
-          const found = filteredCommits.find((c) => c.sha === node.id);
-          if (found) onSelectCommit(found);
-        }}
-        minZoom={0.2}
-        maxZoom={1.75}
-        fitView
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background color={darkMode ? '#292521' : '#D4CCB9'} gap={24} size={1.1} />
-        <Controls showInteractive={false} />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(n) => (n.data as { branchColor?: string })?.branchColor || '#C8A25A'}
-          maskColor={darkMode ? 'rgba(14, 13, 12, 0.72)' : 'rgba(246, 243, 236, 0.72)'}
-          style={{ background: darkMode ? '#141210' : '#FFFFFF' }}
-        />
-      </ReactFlow>
-    </div>
-  );
-}
+      {/* Quick vertical scroll jump controls */}
+      <div className="absolute bottom-4 right-5 z-20 flex items-center gap-1.5">
+        <button
+          onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium shadow-md cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--text-secondary)',
+          }}
+          title="Scroll to oldest commits (top)"
+        >
+          <ArrowUp className="h-3 w-3" />
+          Oldest
+        </button>
+        <button
+          onClick={() =>
+            scrollRef.current?.scrollTo({
+              top: scrollRef.current.scrollHeight,
+              behavior: 'smooth',
+            })
+          }
+          className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium shadow-md cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--accent)',
+          }}
+          title="Scroll to latest commits (bottom)"
+        >
+          Latest
+          <ArrowDown className="h-3 w-3" />
+        </button>
+      </div>
 
-export function GraphCanvas(props: GraphCanvasProps) {
-  return (
-    <ReactFlowProvider>
-      <InnerGraphCanvas {...props} />
-    </ReactFlowProvider>
+      {/* Pure Vertical-Scroll Serpentine Diagram Viewport */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="flex min-h-full w-full justify-center py-4">
+          <div
+            className="relative shrink-0"
+            style={{ width: canvasWidth, height: canvasHeight }}
+          >
+            {/* SVG Bent & U-Turn Arrows Layer */}
+            <svg
+              width={canvasWidth}
+              height={canvasHeight}
+              className="pointer-events-none absolute inset-0"
+              aria-hidden="true"
+            >
+              <defs>
+                <marker
+                  id="git-arrow-default"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 1 1.5 L 8.5 5 L 1 8.5"
+                    fill="none"
+                    stroke="var(--border-strong)"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </marker>
+                <marker
+                  id="git-arrow-highlight"
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto-start-reverse"
+                >
+                  <path
+                    d="M 1 1.5 L 8.5 5 L 1 8.5"
+                    fill="none"
+                    stroke="#E5C07B"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </marker>
+              </defs>
+
+              {edgePaths.map((edge, idx) => (
+                <motion.path
+                  key={`${graph.repo.id}-${edge.id}`}
+                  d={edge.d}
+                  fill="none"
+                  stroke={edge.highlighted ? '#E5C07B' : 'var(--border-strong)'}
+                  strokeWidth={edge.highlighted ? 3.2 : 2.5}
+                  strokeLinecap="round"
+                  strokeDasharray={edge.isMerge && !edge.highlighted ? '6 4' : undefined}
+                  markerEnd={
+                    edge.highlighted
+                      ? 'url(#git-arrow-highlight)'
+                      : 'url(#git-arrow-default)'
+                  }
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  animate={{ pathLength: 1, opacity: edge.dimmed ? 0.16 : 0.95 }}
+                  transition={{
+                    pathLength: { duration: 0.45, delay: Math.min(idx * 0.018, 0.45), ease: [0.22, 1, 0.36, 1] },
+                    opacity: { duration: 0.25 },
+                  }}
+                />
+              ))}
+            </svg>
+
+            {/* Interactive Circular Commit Nodes + Arrow Callout Boxes */}
+            {orderedCommits.map((commit) => {
+              const pos = positions.get(commit.sha);
+              const meta = metaBySha.get(commit.sha);
+              if (!pos || !meta) return null;
+
+              const branchColor = branchColorMap.get(commit.primaryBranch) || '#64C5EB';
+              const isSelected = selectedSha === commit.sha;
+              const isHighlighted = highlightedShas.has(commit.sha);
+              const isDimmed = hasHighlight && !isHighlighted;
+              const hasHead = commit.headBranches.length > 0;
+              const hasDeployment = commit.deployments.length > 0;
+
+              const topCallout =
+                hasHead && meta.lane === 0
+                  ? {
+                      label: `${commit.headBranches[0]} tip`,
+                      extra:
+                        commit.headBranches.length > 1
+                          ? `+${commit.headBranches.length - 1}`
+                          : null,
+                      color: branchColorMap.get(commit.headBranches[0]) || branchColor,
+                    }
+                  : commit.isMerge && !hasHead
+                    ? {
+                        label: 'Merge commit',
+                        extra: null,
+                        color: branchColor,
+                      }
+                    : null;
+
+              const bottomCallout =
+                hasHead && meta.lane > 0
+                  ? {
+                      type: 'branch' as const,
+                      label: `${commit.headBranches[0]} tip`,
+                      extra:
+                        commit.headBranches.length > 1
+                          ? `+${commit.headBranches.length - 1}`
+                          : null,
+                      color: branchColorMap.get(commit.headBranches[0]) || branchColor,
+                    }
+                  : hasDeployment
+                    ? {
+                        type: 'deployment' as const,
+                        label: commit.deployments[0].environment,
+                        url: commit.deployments[0].url,
+                        color: '#3DD6B5',
+                      }
+                    : commit.isDivergence && !hasHead
+                      ? {
+                          type: 'base' as const,
+                          label: 'Common base',
+                          color: branchColor,
+                        }
+                      : null;
+
+              return (
+                <div
+                  key={commit.sha}
+                  ref={(el) => {
+                    if (el) nodeRefs.current.set(commit.sha, el);
+                    else nodeRefs.current.delete(commit.sha);
+                  }}
+                  onClick={() => onSelectCommit(commit)}
+                  className="group absolute flex items-center justify-center cursor-pointer"
+                  style={{
+                    left: pos.x - NODE_RADIUS,
+                    top: pos.y - NODE_RADIUS,
+                    width: NODE_RADIUS * 2,
+                    height: NODE_RADIUS * 2,
+                    opacity: isDimmed ? 0.22 : 1,
+                  }}
+                >
+                  {/* Top Callout Box with Downward Arrow */}
+                  {topCallout && (
+                    <div className="pointer-events-none absolute bottom-[44px] left-1/2 -translate-x-1/2 flex flex-col items-center">
+                      <div
+                        className="whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md"
+                        style={{
+                          backgroundColor: topCallout.color,
+                          borderColor: '#081119',
+                          color: '#081119',
+                        }}
+                      >
+                        {topCallout.label}
+                        {topCallout.extra && (
+                          <span className="ml-1 opacity-75">{topCallout.extra}</span>
+                        )}
+                      </div>
+                      <ArrowDown
+                        className="h-4 w-4 -mt-0.5"
+                        style={{ color: 'var(--text-secondary)' }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Circular Commit Node + Pensieve Ripple + CI Status Rim Badge */}
+                  <motion.div
+                    initial={{ scale: 0.72, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    whileHover={{ scale: 1.12 }}
+                    whileTap={{ scale: 0.94 }}
+                    transition={WIZARD_SPRING}
+                    className="relative flex h-[38px] w-[38px] items-center justify-center rounded-full border-[3px]"
+                    style={{
+                      backgroundColor: branchColor,
+                      borderColor: isSelected || isHighlighted ? '#E5C07B' : '#081119',
+                      boxShadow: isSelected
+                        ? '0 0 0 4px rgba(229, 192, 123, 0.36), 0 6px 16px rgba(0,0,0,0.4)'
+                        : hasDeployment
+                          ? '0 0 0 3px rgba(61, 214, 181, 0.32), 0 4px 10px rgba(0,0,0,0.28)'
+                          : '0 3px 10px rgba(0,0,0,0.28)',
+                    }}
+                  >
+                    {isSelected && (
+                      <span
+                        className="animate-pensieve-ripple pointer-events-none absolute inset-[-4px] rounded-full border-2"
+                        style={{ borderColor: '#E5C07B' }}
+                      />
+                    )}
+                    {commit.isMerge && (
+                      <span
+                        className="h-3.5 w-3.5 rounded-full border-2"
+                        style={{
+                          borderColor: '#081119',
+                          backgroundColor: 'rgba(255,255,255,0.45)',
+                        }}
+                      />
+                    )}
+                    {commit.ciStatus && (
+                      <span
+                        title={commit.ciSummary || `CI: ${commit.ciStatus}`}
+                        className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full border-[1.5px] shadow"
+                        style={{
+                          borderColor: '#081119',
+                          backgroundColor:
+                            commit.ciStatus === 'success'
+                              ? '#3DD6B5'
+                              : commit.ciStatus === 'failure'
+                                ? '#F07178'
+                                : '#E5C07B',
+                          color: '#081119',
+                        }}
+                      >
+                        {commit.ciStatus === 'success' ? (
+                          <Check className="h-2.5 w-2.5 stroke-[3]" />
+                        ) : commit.ciStatus === 'failure' ? (
+                          <X className="h-2.5 w-2.5 stroke-[3]" />
+                        ) : (
+                          <Clock className="h-2.5 w-2.5 stroke-[2.5]" />
+                        )}
+                      </span>
+                    )}
+                  </motion.div>
+
+                  {/* Bottom Callout Box with Upward Arrow */}
+                  {bottomCallout && (
+                    <div className="absolute top-[44px] left-1/2 -translate-x-1/2 flex flex-col items-center">
+                      <ArrowUp
+                        className="pointer-events-none h-4 w-4 -mb-0.5"
+                        style={{ color: 'var(--text-secondary)' }}
+                      />
+                      {bottomCallout.type === 'deployment' && bottomCallout.url ? (
+                        <a
+                          href={bottomCallout.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md transition-opacity hover:opacity-85"
+                          style={{
+                            backgroundColor: bottomCallout.color,
+                            borderColor: '#081119',
+                            color: '#081119',
+                          }}
+                          title={`Portkey → Open ${bottomCallout.label}`}
+                        >
+                          <Globe className="h-3 w-3" />
+                          {bottomCallout.label}
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      ) : (
+                        <div
+                          className="pointer-events-none whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md"
+                          style={{
+                            backgroundColor: bottomCallout.color,
+                            borderColor: '#081119',
+                            color: '#081119',
+                          }}
+                        >
+                          {bottomCallout.label}
+                          {'extra' in bottomCallout && bottomCallout.extra && (
+                            <span className="ml-1 opacity-75">{bottomCallout.extra}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Hover Tooltip */}
+                  <div
+                    className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute -top-[78px] left-1/2 -translate-x-1/2 z-40 w-56 rounded-lg border px-3 py-2 shadow-xl"
+                    style={{
+                      backgroundColor: 'var(--bg-elevated)',
+                      borderColor: 'var(--border-strong)',
+                      display: topCallout ? 'none' : undefined,
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <span style={{ color: 'var(--accent)' }}>{commit.shortSha}</span>
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        {relativeTime(commit.committedAt)}
+                      </span>
+                    </div>
+                    <p
+                      className="mt-0.5 truncate text-[11px] font-medium"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      {commit.summary}
+                    </p>
+                    <p className="truncate text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+                      {commit.authorName}
+                    </p>
+                    {commit.pullRequests.length > 0 && (
+                      <div className="mt-1 flex items-center gap-1 font-mono text-[10px]" style={{ color: '#B392F0' }}>
+                        <GitPullRequest className="h-2.5 w-2.5" />
+                        <span>PR #{commit.pullRequests[0].number}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

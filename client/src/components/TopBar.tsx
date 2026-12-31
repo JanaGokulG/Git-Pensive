@@ -1,19 +1,21 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { motion } from 'motion/react';
 import {
-  Columns2,
   GitBranch,
   Globe,
   ListTree,
   Network,
   RefreshCw,
-  Rows2,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import type { BranchInfo, RepoSummary } from '@git-pensive/shared';
 import type { LayoutOrientation } from '../utils/layoutDag';
 import { FootstepsIcon, WandSparkIcon } from './Icons';
+import { SelectDropdown } from './SelectDropdown';
+import { WIZARD_SPRING } from './AmbientMotes';
 
-export type WorkspaceTab = 'graph' | 'environments' | 'compare';
+export type WorkspaceTab = 'graph' | 'environments' | 'compare' | 'insights';
 export type GraphViewMode = 'rail' | 'canvas';
 
 interface TopBarProps {
@@ -48,11 +50,22 @@ export function TopBar({
   onBranchChange,
   deployedOnly,
   onToggleDeployedOnly,
-  orientation,
-  onToggleOrientation,
   syncing,
   onSync,
 }: TopBarProps) {
+  const branchOptions = useMemo(
+    () => [
+      { value: 'ALL', label: `All branches (${branches.length})` },
+      ...branches.map((b) => ({
+        value: b.name,
+        label: b.name,
+        dotColor: b.color,
+        meta: b.headSha.slice(0, 7),
+      })),
+    ],
+    [branches]
+  );
+
   return (
     <header
       className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-5"
@@ -61,7 +74,7 @@ export function TopBar({
         borderColor: 'var(--border-hairline)',
       }}
     >
-      {/* Left: Repo title + Tabs */}
+      {/* Left: Repo title + Wand-Trail Tabs */}
       <div className="flex items-center gap-5 min-w-0">
         {repo ? (
           <div className="min-w-0">
@@ -86,6 +99,7 @@ export function TopBar({
                 { id: 'graph', label: 'Graph', icon: <GitBranch className="h-3.5 w-3.5" /> },
                 { id: 'environments', label: 'Environments', icon: <Globe className="h-3.5 w-3.5" /> },
                 { id: 'compare', label: 'Compare', icon: <FootstepsIcon className="h-3.5 w-3.5" /> },
+                { id: 'insights', label: 'Insights', icon: <Sparkles className="h-3.5 w-3.5" /> },
               ] as const
             ).map((tab) => {
               const active = activeTab === tab.id;
@@ -93,14 +107,26 @@ export function TopBar({
                 <button
                   key={tab.id}
                   onClick={() => onChangeTab(tab.id)}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer"
+                  className="relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer"
                   style={{
-                    backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                     color: active ? 'var(--accent)' : 'var(--text-secondary)',
                   }}
                 >
-                  {tab.icon}
-                  {tab.label}
+                  {active && (
+                    <motion.span
+                      layoutId="wandTrailActiveTab"
+                      transition={WIZARD_SPRING}
+                      className="absolute inset-0 rounded-md border"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-strong)',
+                      }}
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    {tab.icon}
+                    {tab.label}
+                  </span>
                 </button>
               );
             })}
@@ -108,7 +134,7 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right: Filters + Rail/Map toggle + Sync */}
+      {/* Right: Filters + Map/Rail toggle + Sync */}
       {repo && (
         <div className="flex items-center gap-2">
           {activeTab === 'graph' && (
@@ -123,7 +149,7 @@ export function TopBar({
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Revelio — search SHA, message, author..."
-                  className="w-56 rounded-lg border pl-8 pr-3 py-1.5 text-xs focus:outline-none"
+                  className="w-52 rounded-lg border pl-8 pr-3 py-1.5 text-xs focus:outline-none"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-hairline)',
@@ -132,7 +158,7 @@ export function TopBar({
                 />
               </div>
 
-              {/* Rail vs Map view switcher */}
+              {/* Map (default) vs Rail view switcher with wand-trail glide */}
               <div
                 className="flex items-center rounded-lg border p-0.5"
                 style={{
@@ -140,77 +166,51 @@ export function TopBar({
                   borderColor: 'var(--border-hairline)',
                 }}
               >
-                <button
-                  onClick={() => onChangeGraphMode('rail')}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: graphMode === 'rail' ? 'var(--bg-elevated)' : 'transparent',
-                    color: graphMode === 'rail' ? 'var(--accent)' : 'var(--text-muted)',
-                  }}
-                  title="Subway Rail Graph (fluid curved rails)"
-                >
-                  <ListTree className="h-3.5 w-3.5" />
-                  Rail
-                </button>
-                <button
-                  onClick={() => onChangeGraphMode('canvas')}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: graphMode === 'canvas' ? 'var(--bg-elevated)' : 'transparent',
-                    color: graphMode === 'canvas' ? 'var(--accent)' : 'var(--text-muted)',
-                  }}
-                  title="Interactive Marauder’s Map Canvas (pan & zoom)"
-                >
-                  <Network className="h-3.5 w-3.5" />
-                  Map
-                </button>
+                {(
+                  [
+                    { id: 'canvas', label: 'Map', icon: <Network className="h-3.5 w-3.5" /> },
+                    { id: 'rail', label: 'Rail', icon: <ListTree className="h-3.5 w-3.5" /> },
+                  ] as const
+                ).map((mode) => {
+                  const active = graphMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      onClick={() => onChangeGraphMode(mode.id)}
+                      className="relative inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                      style={{
+                        color: active ? 'var(--accent)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="wandTrailGraphMode"
+                          transition={WIZARD_SPRING}
+                          className="absolute inset-0 rounded-md"
+                          style={{ backgroundColor: 'var(--bg-elevated)' }}
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1">
+                        {mode.icon}
+                        {mode.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {graphMode === 'canvas' && (
-                <>
-                  <select
-                    value={selectedBranch}
-                    onChange={(e) => onBranchChange(e.target.value)}
-                    className="rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:outline-none max-w-[140px]"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-hairline)',
-                      color: 'var(--text-primary)',
-                    }}
-                    title="Filter by branch"
-                  >
-                    <option value="ALL">All branches ({branches.length})</option>
-                    {branches.map((b) => (
-                      <option key={b.name} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <button
-                    onClick={onToggleOrientation}
-                    className="rounded-lg border p-1.5 transition-colors cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-hairline)',
-                      color: 'var(--text-secondary)',
-                    }}
-                    title={
-                      orientation === 'vertical'
-                        ? 'Switch to Horizontal Tree layout'
-                        : 'Switch to Vertical Timeline layout'
-                    }
-                  >
-                    {orientation === 'vertical' ? (
-                      <Columns2 className="h-3.5 w-3.5" />
-                    ) : (
-                      <Rows2 className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </>
+                <SelectDropdown
+                  value={selectedBranch}
+                  options={branchOptions}
+                  onChange={onBranchChange}
+                  className="w-36"
+                  align="right"
+                />
               )}
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.96 }}
                 onClick={onToggleDeployedOnly}
                 className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
                 style={{
@@ -221,21 +221,22 @@ export function TopBar({
                 title="Show only commits with live Portkey deployments"
               >
                 <Globe className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Portkeys</span>
-              </button>
+                <span className="hidden xl:inline">Portkeys</span>
+              </motion.button>
             </>
           )}
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.96 }}
             onClick={onSync}
             disabled={syncing}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
+            className="lumos-btn inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
             style={{
               backgroundColor: 'var(--accent-soft)',
               borderColor: 'var(--accent)',
               color: 'var(--accent)',
             }}
-            title="Accio latest branches, commits, and GitHub deployments"
+            title="Accio latest branches, commits, CI checks, PRs, and deployments"
           >
             {syncing ? (
               <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -243,7 +244,7 @@ export function TopBar({
               <WandSparkIcon className="h-3.5 w-3.5" />
             )}
             <span>{syncing ? 'Summoning...' : 'Accio Sync'}</span>
-          </button>
+          </motion.button>
         </div>
       )}
     </header>

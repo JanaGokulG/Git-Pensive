@@ -1,13 +1,19 @@
 import type {
+  BranchHealthItem,
   BranchInfo,
+  CiStatus,
   CommitNodeData,
   ComparisonResult,
   ComparisonTarget,
   DeploymentRecord,
+  EnvironmentDriftItem,
   EnvironmentSummary,
   GraphEdgeData,
   GraphPayload,
+  InsightsPayload,
+  PullRequestBadge,
   RepoSummary,
+  UnmergedBranchGroup,
 } from '@git-pensive/shared';
 
 export interface RawCommitRow {
@@ -18,33 +24,37 @@ export interface RawCommitRow {
   authorAvatar: string | null;
   committedAt: Date | string;
   parentShas: string[];
+  ciStatus?: string | null;
+  ciSummary?: string | null;
+  ciUrl?: string | null;
+  pullRequests?: PullRequestBadge[] | null;
   htmlUrl: string;
 }
 
 const BRANCH_PALETTE = [
-  '#C8A25A', // burnished brass (default/main)
-  '#5EA37A', // sage (feature)
-  '#6B9AC4', // archival steel-blue (staging/dev)
-  '#C9645B', // terracotta (hotfix)
-  '#A584C4', // muted plum
-  '#4EA8A1', // verdigris teal
-  '#D48B54', // warm copper
-  '#8B9C6B', // olive
+  '#64C5EB', // sky cyan (default/main)
+  '#3DD6B5', // bioluminescent seafoam (feature)
+  '#E5C07B', // celestial champagne gold (staging/dev)
+  '#F07178', // coral rose (hotfix)
+  '#B392F0', // starlight violet
+  '#F7A96B', // warm amber
+  '#56D4DD', // glacial aqua
+  '#A3BE8C', // sage moss
 ];
 
 export function pickBranchColor(branchName: string, defaultBranch: string, index: number): string {
   const lower = branchName.toLowerCase();
   if (branchName === defaultBranch || lower === 'main' || lower === 'master' || lower === 'production') {
-    return '#C8A25A';
+    return '#64C5EB';
   }
   if (lower.includes('stag') || lower === 'develop' || lower === 'dev' || lower === 'qa') {
-    return '#6B9AC4';
+    return '#E5C07B';
   }
   if (lower.startsWith('hotfix') || lower.startsWith('fix') || lower.startsWith('bugfix')) {
-    return '#C9645B';
+    return '#F07178';
   }
   if (lower.startsWith('feature') || lower.startsWith('feat')) {
-    return '#5EA37A';
+    return '#3DD6B5';
   }
   return BRANCH_PALETTE[(index + 2) % BRANCH_PALETTE.length];
 }
@@ -203,6 +213,10 @@ export function buildGraphPayload(
       isMerge: c.parentShas.length > 1,
       isDivergence: childShas.length > 1,
       deployments: deploymentsBySha.get(c.sha) ?? [],
+      ciStatus: (c.ciStatus as CiStatus) ?? null,
+      ciSummary: c.ciSummary ?? null,
+      ciUrl: c.ciUrl ?? null,
+      pullRequests: Array.isArray(c.pullRequests) ? c.pullRequests : [],
       htmlUrl: c.htmlUrl,
     });
   }
@@ -349,6 +363,182 @@ export function compareGraphTargets(
     aheadCommits,
     behindCommits,
     highlightedShas: Array.from(highlighted),
+  };
+}
+
+export function buildInsightsPayload(graph: GraphPayload): InsightsPayload {
+  const defaultBranch =
+    graph.branches.find((b) => b.isDefault) ??
+    graph.branches.find((b) => b.name === graph.repo.defaultBranch) ??
+    graph.branches[0] ??
+    null;
+
+  const commitMap = new Map<string, CommitNodeData>();
+  for (const c of graph.commits) {
+    commitMap.set(c.sha, c);
+  }
+
+  // 1. Environment Drift Matrix: compare every pair of live environments + each env vs default branch
+  const driftPairs: EnvironmentDriftItem[] = [];
+  const envs = graph.environments;
+
+  for (let i = 0; i < envs.length; i++) {
+    for (let j = i + 1; j < envs.length; j++) {
+      const a = envs[i];
+      const b = envs[j];
+      const diff = compareGraphTargets(
+        graph,
+        { type: 'environment', name: a.environment, sha: a.latestDeployment.commitSha },
+        { type: 'environment', name: b.environment, sha: b.latestDeployment.commitSha }
+      );
+      const status =
+        diff.aheadCount === 0 && diff.behindCount === 0
+          ? 'aligned'
+          : diff.aheadCount > 0 && diff.behindCount > 0
+            ? 'diverged'
+            : diff.aheadCount > 0
+              ? 'ahead'
+              : 'behind';
+      driftPairs.push({
+        id: `env:${a.environment}::env:${b.environment}`,
+        baseLabel: a.environment,
+        baseType: 'environment',
+        baseName: a.environment,
+        baseSha: a.latestDeployment.commitSha,
+        headLabel: b.environment,
+        headType: 'environment',
+        headName: b.environment,
+        headSha: b.latestDeployment.commitSha,
+        aheadCount: diff.aheadCount,
+        behindCount: diff.behindCount,
+        status,
+        missingHotfixWarning: diff.aheadCount > 0 && diff.behindCount > 0,
+      });
+    }
+  }
+
+  if (defaultBranch) {
+    for (const env of envs) {
+      const diff = compareGraphTargets(
+        graph,
+        { type: 'environment', name: env.environment, sha: env.latestDeployment.commitSha },
+        { type: 'branch', name: defaultBranch.name, sha: defaultBranch.headSha }
+      );
+      const status =
+        diff.aheadCount === 0 && diff.behindCount === 0
+          ? 'aligned'
+          : diff.aheadCount > 0 && diff.behindCount > 0
+            ? 'diverged'
+            : diff.aheadCount > 0
+              ? 'ahead'
+              : 'behind';
+      driftPairs.push({
+        id: `env:${env.environment}::branch:${defaultBranch.name}`,
+        baseLabel: env.environment,
+        baseType: 'environment',
+        baseName: env.environment,
+        baseSha: env.latestDeployment.commitSha,
+        headLabel: `${defaultBranch.name} (HEAD)`,
+        headType: 'branch',
+        headName: defaultBranch.name,
+        headSha: defaultBranch.headSha,
+        aheadCount: diff.aheadCount,
+        behindCount: diff.behindCount,
+        status,
+        missingHotfixWarning: diff.behindCount > 0,
+      });
+    }
+  }
+
+  // 2. Stale & Merged Branch Radar (all non-default branches)
+  const nowMs = Date.now();
+  const STALE_DAYS = 14;
+  const branchHealth: BranchHealthItem[] = [];
+
+  for (const br of graph.branches) {
+    if (defaultBranch && br.name === defaultBranch.name) continue;
+    const headCommit = commitMap.get(br.headSha);
+    const lastCommitAt = headCommit?.committedAt ?? null;
+    const daysSinceLastCommit = lastCommitAt
+      ? Math.max(0, Math.floor((nowMs - new Date(lastCommitAt).getTime()) / (1000 * 60 * 60 * 24)))
+      : 0;
+
+    let aheadCount = 0;
+    let behindCount = 0;
+    if (defaultBranch) {
+      const diff = compareGraphTargets(
+        graph,
+        { type: 'branch', name: defaultBranch.name, sha: defaultBranch.headSha },
+        { type: 'branch', name: br.name, sha: br.headSha }
+      );
+      aheadCount = diff.aheadCount;
+      behindCount = diff.behindCount;
+    }
+
+    const status: BranchHealthItem['status'] =
+      defaultBranch && aheadCount === 0
+        ? 'merged'
+        : daysSinceLastCommit >= STALE_DAYS
+          ? 'stale'
+          : 'active';
+
+    branchHealth.push({
+      name: br.name,
+      color: br.color,
+      headSha: br.headSha,
+      lastCommitAt,
+      daysSinceLastCommit,
+      aheadCount,
+      behindCount,
+      status,
+    });
+  }
+
+  branchHealth.sort((a, b) => {
+    const rank = { merged: 0, stale: 1, active: 2 };
+    if (rank[a.status] !== rank[b.status]) return rank[a.status] - rank[b.status];
+    return b.daysSinceLastCommit - a.daysSinceLastCommit;
+  });
+
+  // 3. Unmerged Work Radar: commits not in defaultBranch and not deployed to any live environment
+  const unmergedMap = new Map<string, CommitNodeData[]>();
+  const defaultName = defaultBranch?.name ?? graph.repo.defaultBranch;
+
+  for (const commit of graph.commits) {
+    const inDefault = commit.containedInBranches.includes(defaultName);
+    const isDeployed = commit.deployments.length > 0;
+    if (inDefault || isDeployed) continue;
+
+    const ownerBranch = commit.primaryBranch || commit.containedInBranches[0] || 'detached';
+    const list = unmergedMap.get(ownerBranch) ?? [];
+    list.push(commit);
+    unmergedMap.set(ownerBranch, list);
+  }
+
+  const branchColorMap = new Map(graph.branches.map((b) => [b.name, b.color]));
+  const unmergedWork: UnmergedBranchGroup[] = Array.from(unmergedMap.entries())
+    .map(([branchName, list]) => ({
+      branchName,
+      branchColor: branchColorMap.get(branchName) ?? '#3DD6B5',
+      commits: list,
+    }))
+    .sort((a, b) => b.commits.length - a.commits.length);
+
+  const unmergedCommitCount = unmergedWork.reduce((sum, g) => sum + g.commits.length, 0);
+  const driftedEnvironmentCount = driftPairs.filter((d) => d.status !== 'aligned').length;
+
+  return {
+    summary: {
+      totalBranches: graph.branches.length,
+      mergedBranches: branchHealth.filter((b) => b.status === 'merged').length,
+      staleBranches: branchHealth.filter((b) => b.status === 'stale').length,
+      activeBranches: branchHealth.filter((b) => b.status === 'active').length,
+      unmergedCommitCount,
+      driftedEnvironmentCount,
+    },
+    driftPairs,
+    branchHealth,
+    unmergedWork,
   };
 }
 

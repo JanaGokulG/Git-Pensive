@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import {
+  CheckCircle2,
+  Clock,
   ExternalLink,
   GitBranch,
   GitMerge,
+  GitPullRequest,
   Globe,
   Split,
   X,
+  XCircle,
 } from 'lucide-react';
 import type { CommitNodeData, GraphPayload } from '@git-pensive/shared';
 
@@ -417,6 +421,38 @@ export function RailGraphView({
                       >
                         {commit.summary}
                       </span>
+                      {commit.pullRequests.slice(0, 1).map((pr) => (
+                        <a
+                          key={pr.number}
+                          href={pr.htmlUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] hover:opacity-80"
+                          style={{
+                            borderColor: 'var(--border-strong)',
+                            color: '#B392F0',
+                            backgroundColor: 'var(--bg-surface)',
+                          }}
+                          title={`PR #${pr.number}: ${pr.title}`}
+                        >
+                          <GitPullRequest className="h-2.5 w-2.5" />#{pr.number}
+                        </a>
+                      ))}
+                      {commit.ciStatus && (
+                        <span
+                          title={commit.ciSummary || `CI: ${commit.ciStatus}`}
+                          className="shrink-0"
+                        >
+                          {commit.ciStatus === 'success' ? (
+                            <CheckCircle2 className="h-3.5 w-3.5" style={{ color: 'var(--sage)' }} />
+                          ) : commit.ciStatus === 'failure' ? (
+                            <XCircle className="h-3.5 w-3.5" style={{ color: 'var(--crimson)' }} />
+                          ) : (
+                            <Clock className="h-3.5 w-3.5 animate-pulse" style={{ color: 'var(--accent)' }} />
+                          )}
+                        </span>
+                      )}
                     </div>
 
                     {/* Inline Live Deployment Portkeys */}

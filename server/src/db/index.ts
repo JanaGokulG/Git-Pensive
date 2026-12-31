@@ -52,9 +52,18 @@ export async function initDatabase(): Promise<void> {
       author_avatar TEXT,
       committed_at TIMESTAMPTZ NOT NULL,
       parent_shas JSONB NOT NULL DEFAULT '[]'::jsonb,
+      ci_status TEXT,
+      ci_summary TEXT,
+      ci_url TEXT,
+      pull_requests JSONB NOT NULL DEFAULT '[]'::jsonb,
       html_url TEXT NOT NULL,
       PRIMARY KEY (repo_id, sha)
     );
+
+    ALTER TABLE commits ADD COLUMN IF NOT EXISTS ci_status TEXT;
+    ALTER TABLE commits ADD COLUMN IF NOT EXISTS ci_summary TEXT;
+    ALTER TABLE commits ADD COLUMN IF NOT EXISTS ci_url TEXT;
+    ALTER TABLE commits ADD COLUMN IF NOT EXISTS pull_requests JSONB NOT NULL DEFAULT '[]'::jsonb;
 
     CREATE INDEX IF NOT EXISTS commits_repo_time_idx ON commits (repo_id, committed_at DESC);
 

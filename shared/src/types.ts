@@ -1,5 +1,17 @@
 export type DeploymentSource = 'github' | 'manual';
 
+export type CiStatus = 'success' | 'failure' | 'pending' | 'neutral' | null;
+
+export interface PullRequestBadge {
+  number: number;
+  title: string;
+  state: 'open' | 'merged' | 'closed';
+  draft: boolean;
+  htmlUrl: string;
+  headRef: string;
+  baseRef: string;
+}
+
 export type DeploymentStatus =
   | 'success'
   | 'pending'
@@ -89,6 +101,10 @@ export interface CommitNodeData {
   isMerge: boolean;
   isDivergence: boolean;
   deployments: DeploymentRecord[];
+  ciStatus: CiStatus;
+  ciSummary: string | null;
+  ciUrl: string | null;
+  pullRequests: PullRequestBadge[];
   htmlUrl: string;
 }
 
@@ -132,6 +148,53 @@ export interface ComparisonResult {
   aheadCommits: CommitNodeData[];
   behindCommits: CommitNodeData[];
   highlightedShas: string[];
+}
+
+export interface EnvironmentDriftItem {
+  id: string;
+  baseLabel: string;
+  baseType: 'branch' | 'environment';
+  baseName: string;
+  baseSha: string;
+  headLabel: string;
+  headType: 'branch' | 'environment';
+  headName: string;
+  headSha: string;
+  aheadCount: number;
+  behindCount: number;
+  status: 'aligned' | 'ahead' | 'behind' | 'diverged';
+  missingHotfixWarning: boolean;
+}
+
+export interface BranchHealthItem {
+  name: string;
+  color: string;
+  headSha: string;
+  lastCommitAt: string | null;
+  daysSinceLastCommit: number;
+  aheadCount: number;
+  behindCount: number;
+  status: 'merged' | 'stale' | 'active';
+}
+
+export interface UnmergedBranchGroup {
+  branchName: string;
+  branchColor: string;
+  commits: CommitNodeData[];
+}
+
+export interface InsightsPayload {
+  summary: {
+    totalBranches: number;
+    mergedBranches: number;
+    staleBranches: number;
+    activeBranches: number;
+    unmergedCommitCount: number;
+    driftedEnvironmentCount: number;
+  };
+  driftPairs: EnvironmentDriftItem[];
+  branchHealth: BranchHealthItem[];
+  unmergedWork: UnmergedBranchGroup[];
 }
 
 export interface ApiErrorPayload {

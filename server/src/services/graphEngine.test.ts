@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { BranchInfo, DeploymentRecord, RepoSummary } from '@git-pensive/shared';
-import { buildGraphPayload, compareGraphTargets, type RawCommitRow } from './graphEngine.js';
+import {
+  buildGraphPayload,
+  buildInsightsPayload,
+  compareGraphTargets,
+  type RawCommitRow,
+} from './graphEngine.js';
 
 const repo: RepoSummary = {
   id: 1,
@@ -111,6 +116,23 @@ describe('graphEngine', () => {
     expect(diff.aheadCommits[0].sha).toBe('c3');
     expect(diff.behindCount).toBe(2);
     expect(diff.behindCommits.map((c) => c.sha)).toEqual(['c4', 'c2']);
+  });
+
+  it('builds insights for environment drift, stale/merged branches, and unmerged work', () => {
+    const graph = buildGraphPayload(repo, branches, commits, deployments);
+    const insights = buildInsightsPayload(graph);
+
+    // Production (c2) vs main HEAD (c4) -> 1 commit ahead on main
+    expect(insights.driftPairs).toHaveLength(1);
+    expect(insights.driftPairs[0].aheadCount).toBe(1);
+    expect(insights.driftPairs[0].status).toBe('ahead');
+
+    // feature/auth has commit c3 (unmerged, older than 14 days in 2027) -> stale + unmerged work
+    expect(insights.branchHealth).toHaveLength(1);
+    expect(insights.branchHealth[0].name).toBe('feature/auth');
+    expect(insights.branchHealth[0].aheadCount).toBe(1);
+    expect(insights.summary.unmergedCommitCount).toBe(1);
+    expect(insights.unmergedWork[0].commits[0].sha).toBe('c3');
   });
 });
 

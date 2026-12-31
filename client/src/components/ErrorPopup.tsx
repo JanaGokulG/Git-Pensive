@@ -1,7 +1,9 @@
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Ghost, KeyRound, RotateCcw, ShieldAlert, Sparkles, X } from 'lucide-react';
 import type { ApiErrorPayload } from '@git-pensive/shared';
 import { CurseBoltIcon } from './Icons';
+import { WIZARD_SPRING } from './AmbientMotes';
 
 interface ErrorPopupProps {
   error: ApiErrorPayload | null;
@@ -58,25 +60,35 @@ const FLAVOR: Record<
 };
 
 export function ErrorPopup({ error, onClose, onRetry, onOpenSettings }: ErrorPopupProps) {
-  if (!error) return null;
-
-  const theme = FLAVOR[error.code] ?? FLAVOR.FATAL;
-  const showSettings = error.code === 'AUTH_ERROR' || error.code === 'RATE_LIMIT';
+  const theme = error ? (FLAVOR[error.code] ?? FLAVOR.FATAL) : FLAVOR.FATAL;
+  const showSettings = error ? error.code === 'AUTH_ERROR' || error.code === 'RATE_LIMIT' : false;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
-      role="alertdialog"
-      aria-modal="true"
-    >
-      <div
-        className="animate-modal-pop relative w-full max-w-md rounded-xl border p-6 shadow-2xl"
-        style={{
-          backgroundColor: 'var(--bg-elevated)',
-          borderColor: theme.accentColor,
-          color: 'var(--text-primary)',
-        }}
-      >
+    <AnimatePresence>
+      {error && (
+        <motion.div
+          key="error-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+          role="alertdialog"
+          aria-modal="true"
+        >
+          <motion.div
+            key="error-card"
+            initial={{ opacity: 0, scale: 0.92, y: 10, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, scale: 0.95, y: 6, filter: 'blur(3px)' }}
+            transition={WIZARD_SPRING}
+            className="relative w-full max-w-md rounded-xl border p-6 shadow-2xl"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: theme.accentColor,
+              color: 'var(--text-primary)',
+            }}
+          >
         <button
           onClick={onClose}
           className="absolute right-4 top-4 rounded-md p-1.5 transition-colors cursor-pointer"
@@ -166,18 +178,20 @@ export function ErrorPopup({ error, onClose, onRetry, onOpenSettings }: ErrorPop
               Cast Reparo
             </button>
           )}
-          <button
-            onClick={onClose}
-            className="rounded-lg border px-3.5 py-2 text-xs font-medium cursor-pointer"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            Dismiss
-          </button>
-        </div>
-      </div>
-    </div>
+            <button
+              onClick={onClose}
+              className="rounded-lg border px-3.5 py-2 text-xs font-medium cursor-pointer"
+              style={{
+                borderColor: 'var(--border-hairline)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

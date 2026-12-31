@@ -1,8 +1,10 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { GitBranch, Globe, KeyRound, Lock, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type { AuthStatus, RepoSummary } from '@git-pensive/shared';
 import { PensiveLogo } from './Icons';
 import { SidebarRepoSkeleton } from './Skeletons';
+import { WIZARD_SPRING } from './AmbientMotes';
 
 interface SidebarProps {
   repos: RepoSummary[];
@@ -60,9 +62,10 @@ export function Sidebar({
 
       {/* Track Repository button */}
       <div className="p-3">
-        <button
+        <motion.button
+          whileTap={{ scale: 0.97 }}
           onClick={onOpenAddRepo}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-90 cursor-pointer"
+          className="lumos-btn flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-95 cursor-pointer"
           style={{
             backgroundColor: 'var(--accent)',
             color: 'var(--accent-ink)',
@@ -70,7 +73,7 @@ export function Sidebar({
         >
           <Plus className="h-3.5 w-3.5" />
           Track Repository
-        </button>
+        </motion.button>
       </div>
 
       {/* Tracked repositories list */}
@@ -96,14 +99,23 @@ export function Sidebar({
                 <div
                   key={repo.id}
                   onClick={() => onSelectRepo(repo.id)}
-                  className="group flex items-center justify-between gap-2 rounded-lg px-3 py-2 transition-colors cursor-pointer border"
+                  className="relative group flex items-center justify-between gap-2 rounded-lg px-3 py-2 transition-colors cursor-pointer"
                   style={{
-                    backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                    borderColor: active ? 'var(--border-strong)' : 'transparent',
                     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  <div className="min-w-0 flex-1">
+                  {active && (
+                    <motion.span
+                      layoutId="wandTrailActiveRepo"
+                      transition={WIZARD_SPRING}
+                      className="absolute inset-0 rounded-lg border"
+                      style={{
+                        backgroundColor: 'var(--bg-elevated)',
+                        borderColor: 'var(--border-strong)',
+                      }}
+                    />
+                  )}
+                  <div className="relative z-10 min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       {repo.isPrivate ? (
                         <Lock className="h-3 w-3 shrink-0" style={{ color: 'var(--accent)' }} />
@@ -130,7 +142,7 @@ export function Sidebar({
                       e.stopPropagation();
                       onDeleteRepo(repo.id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 rounded p-1 transition-all cursor-pointer"
+                    className="relative z-10 opacity-0 group-hover:opacity-100 rounded p-1 transition-all cursor-pointer"
                     style={{ color: 'var(--text-muted)' }}
                     title="Untrack repository"
                   >

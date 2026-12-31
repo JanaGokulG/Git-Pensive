@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core';
+import type { PullRequestBadge } from '@git-pensive/shared';
 
 export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
@@ -62,6 +63,10 @@ export const commits = pgTable(
     authorAvatar: text('author_avatar'),
     committedAt: timestamp('committed_at', { withTimezone: true }).notNull(),
     parentShas: jsonb('parent_shas').$type<string[]>().notNull().default([]),
+    ciStatus: text('ci_status'),
+    ciSummary: text('ci_summary'),
+    ciUrl: text('ci_url'),
+    pullRequests: jsonb('pull_requests').$type<PullRequestBadge[]>().notNull().default([]),
     htmlUrl: text('html_url').notNull(),
   },
   (table) => [

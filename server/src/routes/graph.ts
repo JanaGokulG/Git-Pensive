@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ComparisonTarget } from '@git-pensive/shared';
 import { getRepoGraphPayload } from '../services/githubSync.js';
-import { compareGraphTargets } from '../services/graphEngine.js';
+import { buildInsightsPayload, compareGraphTargets } from '../services/graphEngine.js';
 import { AppError } from '../utils/errors.js';
 
 export async function graphRoutes(app: FastifyInstance): Promise<void> {
@@ -12,6 +12,16 @@ export async function graphRoutes(app: FastifyInstance): Promise<void> {
       throw new AppError('VALIDATION_ERROR', 'Invalid repository ID', 400);
     }
     return getRepoGraphPayload(repoId);
+  });
+
+  app.get('/api/repos/:id/insights', async (req) => {
+    const { id } = req.params as { id: string };
+    const repoId = Number(id);
+    if (!Number.isInteger(repoId)) {
+      throw new AppError('VALIDATION_ERROR', 'Invalid repository ID', 400);
+    }
+    const graph = await getRepoGraphPayload(repoId);
+    return buildInsightsPayload(graph);
   });
 
   app.get('/api/repos/:id/compare', async (req) => {

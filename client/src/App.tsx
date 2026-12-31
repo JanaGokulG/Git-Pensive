@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Plus } from 'lucide-react';
 import type {
   ApiErrorPayload,
   AuthStatus,
   CommitNodeData,
   ComparisonResult,
+  EnvironmentDriftItem,
   GraphPayload,
   RepoSummary,
 } from '@git-pensive/shared';
@@ -18,12 +20,18 @@ import { GraphCanvas } from './components/GraphCanvas';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { EnvironmentsView } from './components/EnvironmentsView';
 import { CompareView } from './components/CompareView';
+import { InsightsView } from './components/InsightsView';
 import { AddRepoModal } from './components/AddRepoModal';
 import { TokenVaultModal } from './components/TokenVaultModal';
 import { DeploymentModal } from './components/DeploymentModal';
 import { ErrorPopup } from './components/ErrorPopup';
-import { EnvironmentsTableSkeleton, GraphCanvasSkeleton } from './components/Skeletons';
+import {
+  EnvironmentsTableSkeleton,
+  GraphCanvasSkeleton,
+  InsightsSkeleton,
+} from './components/Skeletons';
 import { PensiveLogo } from './components/Icons';
+import { AmbientMotes, INK_TRANSITION } from './components/AmbientMotes';
 import type { LayoutOrientation } from './utils/layoutDag';
 
 function toErrorPayload(err: unknown): ApiErrorPayload {
@@ -50,16 +58,17 @@ export function App() {
   const [syncing, setSyncing] = useState(false);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('graph');
-  const [graphMode, setGraphMode] = useState<GraphViewMode>('rail');
+  const [graphMode, setGraphMode] = useState<GraphViewMode>('canvas');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('ALL');
   const [deployedOnly, setDeployedOnly] = useState(false);
-  const [orientation, setOrientation] = useState<LayoutOrientation>('vertical');
+  const [orientation, setOrientation] = useState<LayoutOrientation>('horizontal');
 
   const [selectedCommit, setSelectedCommit] = useState<CommitNodeData | null>(null);
   const [focusSha, setFocusSha] = useState<string | null>(null);
   const [highlightedShas, setHighlightedShas] = useState<Set<string>>(new Set());
   const [highlightLabel, setHighlightLabel] = useState<string | null>(null);
+  const [comparePreset, setComparePreset] = useState<{ base: string; head: string } | null>(null);
 
   const [addRepoOpen, setAddRepoOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -310,10 +319,18 @@ export function App() {
     setActiveTab('graph');
   };
 
+  const handleInspectDrift = (drift: EnvironmentDriftItem) => {
+    setComparePreset({
+      base: `${drift.baseType}:${drift.baseName}`,
+      head: `${drift.headType}:${drift.headName}`,
+    });
+    setActiveTab('compare');
+  };
+
   // Authentication-first gate: require GitHub account connection before workspace
   if (initialReady && !auth?.authenticated) {
     return (
-      <>
+      <MotionConfig reducedMotion="user">
         {showSplash && <SplashScreen ready={initialReady} onFinish={() => setShowSplash(false)} />}
         <AuthGate
           darkMode={darkMode}
@@ -325,23 +342,30 @@ export function App() {
           onClose={() => setErrorState(null)}
           onRetry={errorState?.retry}
         />
-        {toast && (
-          <div
-            className="animate-fade-in-up fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-medium shadow-xl"
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            {toast}
-          </div>
-        )}
-      </>
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key="auth-toast"
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96 }}
+              className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-medium shadow-xl"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MotionConfig>
     );
   }
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
       className="flex h-screen w-screen overflow-hidden"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
@@ -390,87 +414,120 @@ export function App() {
           {loadingGraph ? (
             activeTab === 'environments' ? (
               <EnvironmentsTableSkeleton />
+            ) : activeTab === 'insights' ? (
+              <InsightsSkeleton />
             ) : (
               <GraphCanvasSkeleton />
             )
           ) : !graph ? (
-            <div className="flex h-full flex-col items-center justify-center p-8 text-center animate-fade-in-up">
-              <div
-                className="flex h-16 w-16 items-center justify-center rounded-xl border mb-5"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  borderColor: 'var(--border-hairline)',
-                }}
+            <div className="relative flex h-full flex-col items-center justify-center p-8 text-center">
+              <AmbientMotes count={8} />
+              <motion.div
+                initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                transition={INK_TRANSITION}
+                className="relative z-10 flex flex-col items-center"
               >
-                <PensiveLogo className="h-10 w-10" />
-              </div>
-              <h2 className="font-serif-display text-2xl tracking-tight">All is quiet here.</h2>
-              <p
-                className="mt-2 max-w-md text-xs leading-relaxed"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Select one of your GitHub repositories under{' '}
-                <span className="font-mono" style={{ color: 'var(--accent)' }}>
-                  @{auth?.username}
-                </span>{' '}
-                to surface its multi-branch commit lineage and live deployment URLs.
-              </p>
-              <button
-                onClick={() => setAddRepoOpen(true)}
-                className="mt-6 inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-semibold cursor-pointer"
-                style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
-              >
-                <Plus className="h-4 w-4" />
-                Browse Your Repositories
-              </button>
+                <div
+                  className="flex h-16 w-16 items-center justify-center rounded-xl border mb-5"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  <PensiveLogo className="h-10 w-10" />
+                </div>
+                <h2 className="font-serif-display text-2xl tracking-tight">All is quiet here.</h2>
+                <p
+                  className="mt-2 max-w-md text-xs leading-relaxed"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Select one of your GitHub repositories under{' '}
+                  <span className="font-mono" style={{ color: 'var(--accent)' }}>
+                    @{auth?.username}
+                  </span>{' '}
+                  to surface its multi-branch commit lineage and live deployment URLs.
+                </p>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setAddRepoOpen(true)}
+                  className="lumos-btn mt-6 inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-xs font-semibold cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent)', color: 'var(--accent-ink)' }}
+                >
+                  <Plus className="h-4 w-4" />
+                  Browse Your Repositories
+                </motion.button>
+              </motion.div>
             </div>
-          ) : activeTab === 'graph' ? (
-            graphMode === 'rail' ? (
-              <RailGraphView
-                graph={graph}
-                filteredCommits={filteredCommits}
-                selectedSha={selectedCommit?.sha ?? null}
-                focusSha={focusSha}
-                selectedBranch={selectedBranch}
-                onSelectBranch={setSelectedBranch}
-                highlightedShas={highlightedShas}
-                highlightLabel={highlightLabel}
-                onClearHighlight={() => {
-                  setHighlightedShas(new Set());
-                  setHighlightLabel(null);
-                }}
-                onSelectCommit={setSelectedCommit}
-              />
-            ) : (
-              <GraphCanvas
-                graph={graph}
-                filteredCommits={filteredCommits}
-                orientation={orientation}
-                selectedSha={selectedCommit?.sha ?? null}
-                focusSha={focusSha}
-                highlightedShas={highlightedShas}
-                highlightLabel={highlightLabel}
-                onClearHighlight={() => {
-                  setHighlightedShas(new Set());
-                  setHighlightLabel(null);
-                }}
-                onSelectCommit={setSelectedCommit}
-                darkMode={darkMode}
-              />
-            )
-          ) : activeTab === 'environments' ? (
-            <EnvironmentsView
-              graph={graph}
-              onLocateCommit={handleLocateCommit}
-              onOpenAddModal={() => setDeployModalCommit(null)}
-              onDeleteDeployment={handleDeleteDeployment}
-            />
           ) : (
-            <CompareView
-              graph={graph}
-              onHighlightComparison={handleHighlightComparison}
-              onError={(err) => raiseError(err)}
-            />
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`${graph.repo.id}-${activeTab}-${activeTab === 'graph' ? graphMode : ''}`}
+                initial={{ opacity: 0, y: 6, filter: 'blur(3px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -4, filter: 'blur(3px)' }}
+                transition={INK_TRANSITION}
+                className="h-full w-full"
+              >
+                {activeTab === 'graph' ? (
+                  graphMode === 'rail' ? (
+                    <RailGraphView
+                      graph={graph}
+                      filteredCommits={filteredCommits}
+                      selectedSha={selectedCommit?.sha ?? null}
+                      focusSha={focusSha}
+                      selectedBranch={selectedBranch}
+                      onSelectBranch={setSelectedBranch}
+                      highlightedShas={highlightedShas}
+                      highlightLabel={highlightLabel}
+                      onClearHighlight={() => {
+                        setHighlightedShas(new Set());
+                        setHighlightLabel(null);
+                      }}
+                      onSelectCommit={setSelectedCommit}
+                    />
+                  ) : (
+                    <GraphCanvas
+                      graph={graph}
+                      filteredCommits={filteredCommits}
+                      orientation={orientation}
+                      selectedSha={selectedCommit?.sha ?? null}
+                      focusSha={focusSha}
+                      highlightedShas={highlightedShas}
+                      highlightLabel={highlightLabel}
+                      onClearHighlight={() => {
+                        setHighlightedShas(new Set());
+                        setHighlightLabel(null);
+                      }}
+                      onSelectCommit={setSelectedCommit}
+                      darkMode={darkMode}
+                    />
+                  )
+                ) : activeTab === 'environments' ? (
+                  <EnvironmentsView
+                    graph={graph}
+                    onLocateCommit={handleLocateCommit}
+                    onOpenAddModal={() => setDeployModalCommit(null)}
+                    onDeleteDeployment={handleDeleteDeployment}
+                  />
+                ) : activeTab === 'compare' ? (
+                  <CompareView
+                    graph={graph}
+                    initialBase={comparePreset?.base}
+                    initialHead={comparePreset?.head}
+                    onHighlightComparison={handleHighlightComparison}
+                    onError={(err) => raiseError(err)}
+                  />
+                ) : (
+                  <InsightsView
+                    repoId={graph.repo.id}
+                    onLocateCommit={handleLocateCommit}
+                    onInspectDrift={handleInspectDrift}
+                    onError={(err) => raiseError(err)}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           )}
 
           {activeTab === 'graph' && graph && (
@@ -517,18 +574,25 @@ export function App() {
         onOpenSettings={() => setVaultOpen(true)}
       />
 
-      {toast && (
-        <div
-          className="animate-fade-in-up fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-medium shadow-xl"
-          style={{
-            backgroundColor: 'var(--bg-elevated)',
-            borderColor: 'var(--border-strong)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          {toast}
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key="main-toast"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.96 }}
+            className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full border px-4 py-2 text-xs font-medium shadow-xl"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {toast}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+    </MotionConfig>
   );
 }

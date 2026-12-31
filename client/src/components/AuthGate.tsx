@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { ArrowRight, GitBranch, Globe, Lock, Moon, Sun } from 'lucide-react';
 import { PensiveLogo } from './Icons';
 import { PatGuide } from './PatGuide';
+import { AmbientMotes, WIZARD_SPRING } from './AmbientMotes';
 
 interface AuthGateProps {
   darkMode: boolean;
@@ -30,6 +32,7 @@ export function AuthGate({ darkMode, onToggleTheme, onConnect }: AuthGateProps) 
       className="relative flex h-screen w-screen overflow-y-auto"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
+      <AmbientMotes count={8} />
       {/* Top minimal bar */}
       <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-8 py-5">
         <div className="flex items-center gap-2.5">
@@ -153,10 +156,12 @@ export function AuthGate({ darkMode, onToggleTheme, onConnect }: AuthGateProps) 
                 />
               </div>
 
-              <button
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                transition={WIZARD_SPRING}
                 type="submit"
                 disabled={submitting || !token.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition-opacity disabled:opacity-50 cursor-pointer"
+                className="lumos-btn flex w-full items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition-opacity disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: 'var(--accent)',
                   color: 'var(--accent-ink)',
@@ -164,7 +169,7 @@ export function AuthGate({ darkMode, onToggleTheme, onConnect }: AuthGateProps) 
               >
                 {submitting ? 'Verifying with GitHub...' : 'Connect Account & Enter Workspace'}
                 {!submitting && <ArrowRight className="h-3.5 w-3.5" />}
-              </button>
+              </motion.button>
             </form>
           </div>
         </div>

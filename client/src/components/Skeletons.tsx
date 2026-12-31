@@ -128,3 +128,41 @@ export function GitHubRepoListSkeleton() {
     </div>
   );
 }
+
+export function InsightsSkeleton() {
+  return (
+    <div className="p-6 max-w-6xl mx-auto space-y-6" aria-label="Loading insights">
+      <div className="space-y-2">
+        <div className="skeleton-shimmer h-6 w-48 rounded" />
+        <div className="skeleton-shimmer h-3.5 w-80 rounded" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div
+            key={i}
+            className="rounded-xl border p-4 space-y-2"
+            style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-elevated)' }}
+          >
+            <div className="skeleton-shimmer h-3 w-24 rounded" />
+            <div className="skeleton-shimmer h-7 w-12 rounded" />
+            <div className="skeleton-shimmer h-2.5 w-28 rounded" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {[0, 1].map((col) => (
+          <div
+            key={col}
+            className="rounded-xl border p-4 space-y-3"
+            style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-elevated)' }}
+          >
+            <div className="skeleton-shimmer h-4 w-40 rounded" />
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="skeleton-shimmer h-10 w-full rounded-lg" />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

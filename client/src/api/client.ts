@@ -6,6 +6,7 @@ import type {
   DeploymentStatus,
   GitHubRepoCandidate,
   GraphPayload,
+  InsightsPayload,
   RepoSummary,
 } from '@git-pensive/shared';
 
@@ -93,6 +94,7 @@ export const api = {
     }),
 
   getGraph: (id: number) => request<GraphPayload>(`/api/repos/${id}/graph`),
+  getInsights: (id: number) => request<InsightsPayload>(`/api/repos/${id}/insights`),
   compare: (
     id: number,
     params: {

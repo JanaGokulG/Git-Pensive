@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Globe, X } from 'lucide-react';
 import type { BranchInfo, CommitNodeData, DeploymentStatus } from '@git-pensive/shared';
+import { SelectDropdown } from './SelectDropdown';
 
 interface DeploymentModalProps {
   open: boolean;
@@ -158,22 +159,16 @@ export function DeploymentModal({
               >
                 Branch
               </label>
-              <select
+              <SelectDropdown
                 value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                className="w-full rounded-lg border px-3 py-2 text-xs focus:outline-none"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                {branches.map((b) => (
-                  <option key={b.name} value={b.name}>
-                    {b.name} ({b.headSha.slice(0, 7)})
-                  </option>
-                ))}
-              </select>
+                onChange={setBranchName}
+                options={branches.map((b) => ({
+                  value: b.name,
+                  label: b.name,
+                  dotColor: b.color,
+                  meta: b.headSha.slice(0, 7),
+                }))}
+              />
             </div>
           ) : (
             <div>
@@ -206,21 +201,16 @@ export function DeploymentModal({
             >
               Status
             </label>
-            <select
+            <SelectDropdown
               value={status}
-              onChange={(e) => setStatus(e.target.value as DeploymentStatus)}
-              className="w-full rounded-lg border px-3 py-2 text-xs focus:outline-none"
-              style={{
-                backgroundColor: 'var(--bg-canvas)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <option value="success">Live / Healthy</option>
-              <option value="in_progress">Deploying</option>
-              <option value="failure">Failed</option>
-              <option value="inactive">Inactive</option>
-            </select>
+              onChange={(v) => setStatus(v as DeploymentStatus)}
+              options={[
+                { value: 'success', label: 'Live / Healthy', dotColor: '#3DD6B5' },
+                { value: 'in_progress', label: 'Deploying', dotColor: '#E5C07B' },
+                { value: 'failure', label: 'Failed', dotColor: '#F07178' },
+                { value: 'inactive', label: 'Inactive', dotColor: '#5F7A91' },
+              ]}
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

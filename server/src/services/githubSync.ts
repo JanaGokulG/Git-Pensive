@@ -3,10 +3,12 @@ import { eq, and } from 'drizzle-orm';
 import type {
   AuthStatus,
   BranchInfo,
+  CiStatus,
   DeploymentRecord,
   DeploymentStatus,
   GitHubRepoCandidate,
   GraphPayload,
+  PullRequestBadge,
   RepoSummary,
 } from '@git-pensive/shared';
 import { db } from '../db/index.js';
@@ -327,6 +329,10 @@ export async function syncRepositoryById(repoId: number): Promise<void> {
         authorAvatar: string | null;
         committedAt: Date;
         parentShas: string[];
+        ciStatus: CiStatus;
+        ciSummary: string | null;
+        ciUrl: string | null;
+        pullRequests: PullRequestBadge[];
         htmlUrl: string;
       }
     >();
@@ -359,20 +365,53 @@ export async function syncRepositoryById(repoId: number): Promise<void> {
             authorAvatar: c.author?.avatar_url ?? null,
             committedAt: new Date(committedDate),
             parentShas: c.parents.map((p) => p.sha),
+            ciStatus: null,
+            ciSummary: null,
+            ciUrl: null,
+            pullRequests: [],
             htmlUrl: c.html_url,
           });
         }
       }
     }
 
-    // Replace commits for this repo cleanly
-    await db.delete(commits).where(eq(commits.repoId, repoId));
-    const allCommits = Array.from(commitMap.values());
-    for (let i = 0; i < allCommits.length; i += 100) {
-      await db.insert(commits).values(allCommits.slice(i, i + 100));
+    // 3. Fetch Pull Requests (single paginated call, best-effort)
+    try {
+      const prRes = await octokit.pulls.list({
+        owner: repo.owner,
+        repo: repo.name,
+        state: 'all',
+        sort: 'updated',
+        direction: 'desc',
+        per_page: 50,
+      });
+
+      for (const pr of prRes.data) {
+        const badge: PullRequestBadge = {
+          number: pr.number,
+          title: pr.title,
+          state: pr.merged_at ? 'merged' : pr.state === 'open' ? 'open' : 'closed',
+          draft: Boolean(pr.draft),
+          htmlUrl: pr.html_url,
+          headRef: pr.head.ref,
+          baseRef: pr.base.ref,
+        };
+        const candidateShas = [pr.head.sha, pr.merge_commit_sha].filter(
+          (s): s is string => Boolean(s)
+        );
+        for (const sha of candidateShas) {
+          const target = commitMap.get(sha);
+          if (target && !target.pullRequests.some((existing) => existing.number === badge.number)) {
+            target.pullRequests.push(badge);
+          }
+        }
+      }
+    } catch {
+      // Best-effort PR fetch
     }
 
-    // 3. Fetch GitHub Deployments & latest statuses (best-effort; some repos have none)
+    // 4. Fetch GitHub Deployments & latest statuses (best-effort)
+    const deployedShas = new Set<string>();
     try {
       const depRes = await octokit.repos.listDeployments({
         owner: repo.owner,
@@ -405,6 +444,7 @@ export async function syncRepositoryById(repoId: number): Promise<void> {
           const latestStatus = statuses[idx].data[0];
           const envUrl =
             latestStatus?.environment_url || latestStatus?.target_url || null;
+          deployedShas.add(d.sha);
           ghDeployments.push({
             repoId,
             source: 'github',
@@ -426,6 +466,70 @@ export async function syncRepositoryById(repoId: number): Promise<void> {
       }
     } catch {
       // Ignore deployment permission errors on repos where deployments aren't accessible
+    }
+
+    // 5. Fetch CI/CD Check Runs for branch HEADs & deployed commits (capped at 20 SHAs to stay snappy)
+    try {
+      const ciTargetShas = Array.from(
+        new Set([
+          ...prioritizedBranches.map((b) => b.headSha),
+          ...Array.from(deployedShas),
+        ])
+      )
+        .filter((sha) => commitMap.has(sha))
+        .slice(0, 20);
+
+      for (let i = 0; i < ciTargetShas.length; i += 5) {
+        const batch = ciTargetShas.slice(i, i + 5);
+        const checkResults = await Promise.all(
+          batch.map((sha) =>
+            octokit.checks
+              .listForRef({ owner: repo.owner, repo: repo.name, ref: sha, per_page: 20 })
+              .catch(() => null)
+          )
+        );
+
+        batch.forEach((sha, idx) => {
+          const res = checkResults[idx];
+          const target = commitMap.get(sha);
+          if (!res || !target || res.data.check_runs.length === 0) return;
+
+          const runs = res.data.check_runs;
+          const total = runs.length;
+          const failed = runs.filter(
+            (r) =>
+              r.conclusion === 'failure' ||
+              r.conclusion === 'timed_out' ||
+              r.conclusion === 'action_required'
+          ).length;
+          const pending = runs.filter((r) => r.status !== 'completed').length;
+          const passed = runs.filter((r) => r.conclusion === 'success').length;
+
+          if (failed > 0) {
+            target.ciStatus = 'failure';
+            target.ciSummary = `${failed}/${total} checks failed`;
+          } else if (pending > 0) {
+            target.ciStatus = 'pending';
+            target.ciSummary = `${pending}/${total} checks running`;
+          } else if (passed > 0) {
+            target.ciStatus = 'success';
+            target.ciSummary = `${passed}/${total} checks passed`;
+          } else {
+            target.ciStatus = 'neutral';
+            target.ciSummary = `${total} checks completed`;
+          }
+          target.ciUrl = runs[0]?.html_url ?? null;
+        });
+      }
+    } catch {
+      // Best-effort CI checks
+    }
+
+    // Replace commits for this repo cleanly (with CI & PR metadata attached)
+    await db.delete(commits).where(eq(commits.repoId, repoId));
+    const allCommits = Array.from(commitMap.values());
+    for (let i = 0; i < allCommits.length; i += 100) {
+      await db.insert(commits).values(allCommits.slice(i, i + 100));
     }
 
     await db

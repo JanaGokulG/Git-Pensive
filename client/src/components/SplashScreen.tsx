@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { PensiveLogo } from './Icons';
+import { AmbientMotes } from './AmbientMotes';
 
 const TAGLINES = [
   'I solemnly swear to track every branch...',
@@ -36,28 +37,29 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
       className={`fixed inset-0 z-50 flex flex-col items-center justify-center transition-all duration-500 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
-      style={{ backgroundColor: '#0E0D0C', color: '#F2EFE9' }}
+      style={{ backgroundColor: '#081119', color: '#EEF4F8' }}
     >
-      <div className="flex flex-col items-center gap-5">
+      <AmbientMotes count={10} />
+      <div className="relative z-10 flex flex-col items-center gap-5">
         <div className="relative flex h-20 w-20 items-center justify-center">
           <div
             className="animate-slow-orbit absolute inset-0 rounded-full border border-dashed"
-            style={{ borderColor: 'rgba(200, 162, 90, 0.32)' }}
+            style={{ borderColor: 'rgba(229, 192, 123, 0.35)' }}
           />
-          <PensiveLogo className="h-12 w-12 text-[#F2EFE9]" />
+          <PensiveLogo className="h-12 w-12 text-[#EEF4F8]" />
         </div>
 
         <div className="text-center space-y-1">
           <h1 className="font-serif-display text-3xl tracking-tight">
-            Git <span style={{ color: '#C8A25A' }}>Pensive</span>
+            Git <span style={{ color: '#E5C07B' }}>Pensive</span>
           </h1>
-          <p className="text-xs tracking-wide" style={{ color: '#8A8277' }}>
+          <p className="text-xs tracking-wide" style={{ color: '#9BB2C5' }}>
             {tagline}
           </p>
         </div>
 
-        <div className="mt-1 h-[1.5px] w-44 overflow-hidden bg-[#292521]">
-          <div className="animate-hairline-grow h-full w-full bg-[#C8A25A]" />
+        <div className="mt-1 h-[1.5px] w-44 overflow-hidden bg-[#1E3448]">
+          <div className="animate-hairline-grow h-full w-full bg-[#E5C07B]" />
         </div>
       </div>
     </div>

@@ -1,23 +1,7 @@
 import React, { memo } from 'react';
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react';
-import { ExternalLink, GitBranch, GitMerge, Globe, Split } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Globe } from 'lucide-react';
 import type { CommitFlowNodeData } from '../utils/layoutDag';
-
-function statusDotColor(status: string): string {
-  switch (status) {
-    case 'success':
-      return '#5EA37A';
-    case 'in_progress':
-    case 'pending':
-    case 'queued':
-      return '#C8A25A';
-    case 'failure':
-    case 'error':
-      return '#C9645B';
-    default:
-      return '#8A8277';
-  }
-}
 
 function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -32,192 +16,186 @@ function relativeTime(iso: string): string {
 }
 
 export const CommitNode = memo(({ data }: NodeProps<Node<CommitFlowNodeData>>) => {
-  const { commit, branchColor, branchColors, orientation, isSelected, isHighlighted, isDimmed } = data;
-  const isVertical = orientation === 'vertical';
+  const {
+    commit,
+    branchColor,
+    branchColors,
+    orientation,
+    compactLane,
+    isSelected,
+    isHighlighted,
+    isDimmed,
+  } = data;
+
+  const isHorizontal = orientation === 'horizontal';
+  const hasHead = commit.headBranches.length > 0;
+  const hasDeployment = commit.deployments.length > 0;
+
+  // Place callout box above for lane 0 (top trunk) and below for lower feature lanes, matching the Git diagram!
+  const topCallout =
+    hasHead && compactLane === 0
+      ? {
+          label: `${commit.headBranches[0]} tip`,
+          extra: commit.headBranches.length > 1 ? `+${commit.headBranches.length - 1}` : null,
+          color: branchColors[commit.headBranches[0]] || branchColor,
+        }
+      : commit.isMerge && !hasHead
+        ? {
+            label: 'Merge commit',
+            extra: null,
+            color: branchColor,
+          }
+        : null;
+
+  const bottomCallout =
+    hasHead && compactLane > 0
+      ? {
+          type: 'branch' as const,
+          label: `${commit.headBranches[0]} tip`,
+          extra: commit.headBranches.length > 1 ? `+${commit.headBranches.length - 1}` : null,
+          color: branchColors[commit.headBranches[0]] || branchColor,
+        }
+      : hasDeployment
+        ? {
+            type: 'deployment' as const,
+            label: commit.deployments[0].environment,
+            url: commit.deployments[0].url,
+            color: '#3DD6B5',
+          }
+        : commit.isDivergence && !hasHead
+          ? {
+              type: 'base' as const,
+              label: 'Common base',
+              color: branchColor,
+            }
+          : null;
 
   return (
     <div
-      className="group relative w-[274px] rounded-lg border px-3.5 py-2.5 transition-all duration-150 cursor-pointer"
+      className="group relative flex items-center justify-center cursor-pointer"
       style={{
-        backgroundColor: 'var(--bg-elevated)',
-        borderColor: isSelected
-          ? 'var(--accent)'
-          : isHighlighted
-            ? '#C8A25A'
-            : 'var(--border-hairline)',
-        boxShadow: isSelected
-          ? '0 0 0 1px var(--accent), 0 10px 24px rgba(0,0,0,0.22)'
-          : '0 2px 8px rgba(0,0,0,0.12)',
-        opacity: isDimmed ? 0.25 : 1,
+        width: 44,
+        height: 44,
+        opacity: isDimmed ? 0.22 : 1,
       }}
     >
-      {/* Branch color index bar */}
-      <div
-        className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r"
-        style={{ backgroundColor: branchColor }}
-      />
-
+      {/* Connection handles centered on the circle edges */}
       <Handle
         type="target"
-        position={isVertical ? Position.Top : Position.Left}
-        className="!h-1.5 !w-1.5 !border-0"
-        style={{ background: 'var(--border-strong)' }}
+        position={isHorizontal ? Position.Left : Position.Top}
+        className="!h-2 !w-2 !border-0 !bg-transparent"
       />
       <Handle
         type="source"
-        position={isVertical ? Position.Bottom : Position.Right}
-        className="!h-1.5 !w-1.5 !border-0"
-        style={{ background: 'var(--border-strong)' }}
+        position={isHorizontal ? Position.Right : Position.Bottom}
+        className="!h-2 !w-2 !border-0 !bg-transparent"
       />
 
-      {/* Top metadata row */}
-      <div className="flex items-center justify-between gap-2 pl-1.5">
-        <div className="flex items-center gap-1.5">
-          <span
-            className="font-mono text-[11px] font-medium px-1.5 py-0.5 rounded"
+      {/* TOP CALLOUT BOX WITH DOWNWARD ARROW (like "Master tip" / "New merge commit") */}
+      {topCallout && (
+        <div className="pointer-events-none absolute bottom-[48px] left-1/2 -translate-x-1/2 flex flex-col items-center">
+          <div
+            className="whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md"
             style={{
-              backgroundColor: 'var(--bg-surface)',
-              color: 'var(--accent)',
+              backgroundColor: topCallout.color,
+              borderColor: '#081119',
+              color: '#081119',
             }}
           >
-            {commit.shortSha}
-          </span>
-          {commit.isMerge && (
-            <span title="Merge commit" style={{ color: '#A584C4' }}>
-              <GitMerge className="h-3.5 w-3.5" />
-            </span>
-          )}
-          {commit.isDivergence && (
-            <span title="Branch divergence point" style={{ color: 'var(--accent)' }}>
-              <Split className="h-3.5 w-3.5" />
-            </span>
-          )}
-        </div>
-        <span className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
-          {relativeTime(commit.committedAt)}
-        </span>
-      </div>
-
-      {/* Branch HEAD tags */}
-      {commit.headBranches.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1 pl-1.5">
-          {commit.headBranches.slice(0, 3).map((bName) => {
-            const color = branchColors[bName] || branchColor;
-            return (
-              <span
-                key={bName}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#141210]"
-                style={{ backgroundColor: color }}
-              >
-                <GitBranch className="h-2.5 w-2.5" />
-                <span className="max-w-[115px] truncate">{bName}</span>
-              </span>
-            );
-          })}
-          {commit.headBranches.length > 3 && (
-            <span
-              className="rounded px-1.5 py-0.5 font-mono text-[10px]"
-              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
-            >
-              +{commit.headBranches.length - 3}
-            </span>
-          )}
+            {topCallout.label}
+            {topCallout.extra && <span className="ml-1 opacity-75">{topCallout.extra}</span>}
+          </div>
+          <ArrowDown className="h-4 w-4 -mt-0.5" style={{ color: 'var(--text-secondary)' }} />
         </div>
       )}
 
-      {/* Commit title */}
-      <p
-        className="mt-1.5 pl-1.5 text-xs font-medium leading-snug line-clamp-2"
-        style={{ color: 'var(--text-primary)' }}
-        title={commit.message}
+      {/* CIRCULAR COMMIT NODE (matching the attached diagram) */}
+      <div
+        className="relative flex h-10 w-10 items-center justify-center rounded-full border-[3px] transition-transform duration-150 group-hover:scale-110"
+        style={{
+          backgroundColor: branchColor,
+          borderColor: isSelected ? '#E5C07B' : isHighlighted ? '#E5C07B' : '#0B1622',
+          boxShadow: isSelected
+            ? '0 0 0 4px rgba(229, 192, 123, 0.35), 0 6px 18px rgba(0,0,0,0.4)'
+            : hasDeployment
+              ? '0 0 0 3px rgba(61, 214, 181, 0.32), 0 4px 12px rgba(0,0,0,0.3)'
+              : '0 4px 10px rgba(0,0,0,0.28)',
+        }}
       >
-        {commit.summary}
-      </p>
-
-      {/* Author row */}
-      <div className="mt-2 flex items-center justify-between gap-2 pl-1.5">
-        <div className="flex items-center gap-1.5 min-w-0">
-          {commit.authorAvatar ? (
-            <img
-              src={commit.authorAvatar}
-              alt={commit.authorName}
-              className="h-4 w-4 rounded-full object-cover"
-            />
-          ) : (
-            <div
-              className="h-4 w-4 rounded-full text-[9px] font-semibold flex items-center justify-center"
-              style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-secondary)' }}
-            >
-              {commit.authorName.slice(0, 1).toUpperCase()}
-            </div>
-          )}
-          <span className="truncate text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-            {commit.authorName}
-          </span>
-        </div>
-
-        {commit.containedInBranches.length > 1 && (
+        {commit.isMerge && (
           <span
-            className="shrink-0 font-mono text-[10px]"
-            style={{ color: 'var(--text-muted)' }}
-            title={`Present in: ${commit.containedInBranches.join(', ')}`}
-          >
-            {commit.containedInBranches.length} br
-          </span>
+            className="h-3.5 w-3.5 rounded-full border-2"
+            style={{ borderColor: '#081119', backgroundColor: 'rgba(255,255,255,0.45)' }}
+          />
         )}
       </div>
 
-      {/* Live Deployment strip */}
-      {commit.deployments.length > 0 && (
-        <div
-          className="mt-2 flex flex-wrap gap-1.5 border-t pt-2 pl-1.5"
-          style={{ borderColor: 'var(--border-hairline)' }}
-        >
-          {commit.deployments.slice(0, 3).map((dep) => {
-            const content = (
-              <>
-                <span
-                  className="h-1.5 w-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: statusDotColor(dep.status) }}
-                />
-                <Globe className="h-2.5 w-2.5 opacity-75" />
-                <span className="max-w-[95px] truncate">{dep.environment}</span>
-                {dep.url && <ExternalLink className="h-2.5 w-2.5 opacity-70" />}
-              </>
-            );
-            return dep.url ? (
-              <a
-                key={dep.id}
-                href={dep.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-opacity hover:opacity-80"
-                style={{
-                  backgroundColor: 'var(--sage-soft)',
-                  borderColor: 'var(--sage)',
-                  color: 'var(--sage)',
-                }}
-                title={`Open ${dep.environment}: ${dep.url}`}
-              >
-                {content}
-              </a>
-            ) : (
-              <span
-                key={dep.id}
-                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-hairline)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {content}
-              </span>
-            );
-          })}
+      {/* BOTTOM CALLOUT BOX WITH UPWARD ARROW (like "Common base" / "Feature tip" / Live Portkey) */}
+      {bottomCallout && (
+        <div className="absolute top-[48px] left-1/2 -translate-x-1/2 flex flex-col items-center">
+          <ArrowUp
+            className="pointer-events-none h-4 w-4 -mb-0.5"
+            style={{ color: 'var(--text-secondary)' }}
+          />
+          {bottomCallout.type === 'deployment' && bottomCallout.url ? (
+            <a
+              href={bottomCallout.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md transition-opacity hover:opacity-85"
+              style={{
+                backgroundColor: bottomCallout.color,
+                borderColor: '#081119',
+                color: '#081119',
+              }}
+              title={`Portkey → Open ${bottomCallout.label}`}
+            >
+              <Globe className="h-3 w-3" />
+              {bottomCallout.label}
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          ) : (
+            <div
+              className="pointer-events-none whitespace-nowrap rounded-md border-2 px-2.5 py-1 text-[11px] font-semibold shadow-md"
+              style={{
+                backgroundColor: bottomCallout.color,
+                borderColor: '#081119',
+                color: '#081119',
+              }}
+            >
+              {bottomCallout.label}
+              {'extra' in bottomCallout && bottomCallout.extra && (
+                <span className="ml-1 opacity-75">{bottomCallout.extra}</span>
+              )}
+            </div>
+          )}
         </div>
       )}
+
+      {/* Subtle floating hover tooltip for full commit details */}
+      <div
+        className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute -top-[82px] left-1/2 -translate-x-1/2 z-50 w-56 rounded-lg border px-3 py-2 shadow-xl"
+        style={{
+          backgroundColor: 'var(--bg-elevated)',
+          borderColor: 'var(--border-strong)',
+          display: topCallout ? 'none' : undefined,
+        }}
+      >
+        <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+          <span style={{ color: 'var(--accent)' }}>{commit.shortSha}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{relativeTime(commit.committedAt)}</span>
+        </div>
+        <p
+          className="mt-0.5 truncate text-[11px] font-medium"
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {commit.summary}
+        </p>
+        <p className="truncate text-[10px]" style={{ color: 'var(--text-secondary)' }}>
+          {commit.authorName}
+        </p>
+      </div>
     </div>
   );
 });
