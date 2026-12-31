@@ -23,6 +23,12 @@
     "package:linux": "npm run build && electron-builder --config electron-builder.yml --linux",
     "test": "npm --workspace=server run test"
   },
+  "dependencies": {
+    "@octokit/rest": "^21.1.1",
+    "drizzle-orm": "^0.39.1",
+    "electron-updater": "^6.3.9",
+    "zod": "^3.24.2"
+  },
   "devDependencies": {
     "electron": "^35.1.2",
     "electron-builder": "^25.1.8"

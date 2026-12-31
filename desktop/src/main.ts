@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { BrowserWindow as BrowserWindowType } from 'electron';
 import type { ApiErrorPayload } from '@git-pensive/shared';
 import type { CompareParams, CreateDeploymentInput } from '@git-pensive/server/desktop-api';
@@ -17,7 +18,7 @@ process.emitWarning = ((warning: string | Error, ...args: unknown[]) => {
 }) as typeof process.emitWarning;
 
 const require = createRequire(import.meta.url);
-const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require(
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require(
   'electron'
 ) as typeof import('electron');
 
@@ -58,6 +59,43 @@ function applyTitleBarTheme(win: BrowserWindowType, darkMode: boolean): void {
       symbolColor: darkMode ? '#9BB2C5' : '#3E5468',
       height: 34,
     });
+  }
+}
+
+function setupAutoUpdater(): void {
+  if (!app.isPackaged) return;
+  try {
+    const { autoUpdater } = require('electron-updater') as typeof import('electron-updater');
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    autoUpdater.on('update-downloaded', (info) => {
+      const targetWin = mainWindow ?? undefined;
+      void dialog
+        .showMessageBox(targetWin as BrowserWindowType, {
+          type: 'info',
+          title: 'Update Ready',
+          message: `Git Pensive ${info.version} has been downloaded.`,
+          detail: 'Restart now to install the latest update, or it will install automatically when you close the app.',
+          buttons: ['Restart & Update', 'Later'],
+          defaultId: 0,
+          cancelId: 1,
+        })
+        .then(({ response }) => {
+          if (response === 0) {
+            closeDatabaseFn?.();
+            autoUpdater.quitAndInstall();
+          }
+        });
+    });
+
+    autoUpdater.on('error', () => {
+      // Silently ignore offline or update-check errors so they never interrupt the user
+    });
+
+    void autoUpdater.checkForUpdates().catch(() => {});
+  } catch {
+    // Ignore if updater is unavailable in unpacked dev builds
   }
 }
 
@@ -129,76 +167,100 @@ app.on('second-instance', () => {
 
 if (gotSingleInstanceLock) {
   app.whenReady().then(async () => {
-    nativeTheme.themeSource = 'dark';
-    process.env.DATA_DIR = userDataDir;
+    try {
+      nativeTheme.themeSource = 'dark';
+      process.env.DATA_DIR = userDataDir;
 
-    const [{ closeDatabase, desktopApi, initDatabase }, { AppError }] = await Promise.all([
-      import('@git-pensive/server/desktop-api'),
-      import('@git-pensive/server/errors'),
-    ]);
-    closeDatabaseFn = closeDatabase;
+      // Resolve directly inside app.asar / repo without relying on node_modules workspace symlinks
+      const desktopApiUrl = pathToFileURL(
+        path.resolve(__dirname, '../../server/dist/services/desktopApi.js')
+      ).href;
+      const errorsUrl = pathToFileURL(
+        path.resolve(__dirname, '../../server/dist/utils/errors.js')
+      ).href;
 
-    const serializeError = (err: unknown): ApiErrorPayload => {
-      if (err instanceof AppError) {
-        return err.toPayload();
-      }
-      return {
-        code: 'FATAL',
-        message: 'An unexpected error occurred in Git Pensive',
-        details: err instanceof Error ? err.message : String(err),
-        statusCode: 500,
+      const [{ closeDatabase, desktopApi, initDatabase }, { AppError }] = await Promise.all([
+        import(desktopApiUrl) as Promise<typeof import('@git-pensive/server/desktop-api')>,
+        import(errorsUrl) as Promise<typeof import('@git-pensive/server/errors')>,
+      ]);
+      closeDatabaseFn = closeDatabase;
+
+      const serializeError = (err: unknown): ApiErrorPayload => {
+        if (err instanceof AppError) {
+          return err.toPayload();
+        }
+        return {
+          code: 'FATAL',
+          message: 'An unexpected error occurred in Git Pensive',
+          details: err instanceof Error ? err.message : String(err),
+          statusCode: 500,
+        };
       };
-    };
 
-    const registerHandler = <TArgs extends unknown[], TResult>(
-      channel: string,
-      fn: (...args: TArgs) => Promise<TResult> | TResult
-    ): void => {
-      ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<IpcResponse<TResult>> => {
-        try {
-          const data = await fn(...(args as TArgs));
-          return { ok: true, data };
-        } catch (err) {
-          return { ok: false, error: serializeError(err) };
+      const registerHandler = <TArgs extends unknown[], TResult>(
+        channel: string,
+        fn: (...args: TArgs) => Promise<TResult> | TResult
+      ): void => {
+        ipcMain.handle(
+          channel,
+          async (_event, ...args: unknown[]): Promise<IpcResponse<TResult>> => {
+            try {
+              const data = await fn(...(args as TArgs));
+              return { ok: true, data };
+            } catch (err) {
+              return { ok: false, error: serializeError(err) };
+            }
+          }
+        );
+      };
+
+      await initDatabase(userDataDir);
+
+      registerHandler('gitPensive:getAuthStatus', () => desktopApi.getAuthStatus());
+      registerHandler('gitPensive:saveToken', (token: string) => desktopApi.saveToken(token));
+      registerHandler('gitPensive:deleteToken', () => desktopApi.deleteToken());
+      registerHandler('gitPensive:listGitHubRepos', (q?: string) => desktopApi.listGitHubRepos(q));
+      registerHandler('gitPensive:listRepos', () => desktopApi.listRepos());
+      registerHandler('gitPensive:addRepo', (identifier: string) => desktopApi.addRepo(identifier));
+      registerHandler('gitPensive:syncRepo', (id: number) => desktopApi.syncRepo(id));
+      registerHandler('gitPensive:deleteRepo', (id: number) => desktopApi.deleteRepo(id));
+      registerHandler('gitPensive:getGraph', (id: number) => desktopApi.getGraph(id));
+      registerHandler('gitPensive:getInsights', (id: number) => desktopApi.getInsights(id));
+      registerHandler('gitPensive:compare', (id: number, params: CompareParams) =>
+        desktopApi.compare(id, params)
+      );
+      registerHandler('gitPensive:createDeployment', (repoId: number, body: CreateDeploymentInput) =>
+        desktopApi.createDeployment(repoId, body)
+      );
+      registerHandler('gitPensive:deleteDeployment', (repoId: number, deploymentId: number) =>
+        desktopApi.deleteDeployment(repoId, deploymentId)
+      );
+      registerHandler('gitPensive:setTitleBarTheme', (darkMode: boolean) => {
+        if (mainWindow) {
+          applyTitleBarTheme(mainWindow, darkMode);
+        }
+        return { ok: true };
+      });
+
+      mainWindow = createWindow();
+      setupAutoUpdater();
+
+      app.on('activate', () => {
+        if (BrowserWindow.getAllWindows().length === 0) {
+          mainWindow = createWindow();
         }
       });
-    };
-
-    await initDatabase(userDataDir);
-
-    registerHandler('gitPensive:getAuthStatus', () => desktopApi.getAuthStatus());
-    registerHandler('gitPensive:saveToken', (token: string) => desktopApi.saveToken(token));
-    registerHandler('gitPensive:deleteToken', () => desktopApi.deleteToken());
-    registerHandler('gitPensive:listGitHubRepos', (q?: string) => desktopApi.listGitHubRepos(q));
-    registerHandler('gitPensive:listRepos', () => desktopApi.listRepos());
-    registerHandler('gitPensive:addRepo', (identifier: string) => desktopApi.addRepo(identifier));
-    registerHandler('gitPensive:syncRepo', (id: number) => desktopApi.syncRepo(id));
-    registerHandler('gitPensive:deleteRepo', (id: number) => desktopApi.deleteRepo(id));
-    registerHandler('gitPensive:getGraph', (id: number) => desktopApi.getGraph(id));
-    registerHandler('gitPensive:getInsights', (id: number) => desktopApi.getInsights(id));
-    registerHandler('gitPensive:compare', (id: number, params: CompareParams) =>
-      desktopApi.compare(id, params)
-    );
-    registerHandler('gitPensive:createDeployment', (repoId: number, body: CreateDeploymentInput) =>
-      desktopApi.createDeployment(repoId, body)
-    );
-    registerHandler('gitPensive:deleteDeployment', (repoId: number, deploymentId: number) =>
-      desktopApi.deleteDeployment(repoId, deploymentId)
-    );
-    registerHandler('gitPensive:setTitleBarTheme', (darkMode: boolean) => {
-      if (mainWindow) {
-        applyTitleBarTheme(mainWindow, darkMode);
+    } catch (err) {
+      const detail = err instanceof Error ? err.stack || err.message : String(err);
+      try {
+        fs.mkdirSync(userDataDir, { recursive: true });
+        fs.writeFileSync(path.join(userDataDir, 'startup-error.log'), detail, 'utf8');
+      } catch {
+        // ignore log write failure
       }
-      return { ok: true };
-    });
-
-    mainWindow = createWindow();
-
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        mainWindow = createWindow();
-      }
-    });
+      dialog.showErrorBox('Git Pensive failed to start', detail);
+      app.quit();
+    }
   });
 
   app.on('window-all-closed', () => {

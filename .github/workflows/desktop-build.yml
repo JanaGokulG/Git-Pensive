@@ -21,13 +21,16 @@ jobs:
             platform: win
             artifact_name: git-pensive-windows
             patterns: |
-              release/*.exe
+              release/*Setup*.exe
+              release/*.blockmap
+              release/latest.yml
           - os: ubuntu-latest
             platform: linux
             artifact_name: git-pensive-linux
             patterns: |
               release/*.AppImage
               release/*.deb
+              release/latest-linux.yml
 
     steps:
       - name: Checkout repository

@@ -7,6 +7,11 @@ directories:
 
 asar: true
 
+publish:
+  provider: github
+  owner: JanaGokulG
+  repo: Git-Pensive
+
 files:
   - desktop/dist/**/*
   - desktop/assets/**/*
@@ -31,15 +36,13 @@ win:
     - target: nsis
       arch:
         - x64
-    - target: portable
-      arch:
-        - x64
 
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+  runAfterFinish: true
 
 linux:
   icon: desktop/assets/icon.png
@@ -51,4 +54,3 @@ linux:
     - target: deb
       arch:
         - x64
-

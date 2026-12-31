@@ -25,9 +25,12 @@ This branch (`desktop-release`) runs **100% standalone on Windows and Linux**:
 Prebuilt installers for **Windows** and **Linux** are generated automatically by the [Build Standalone Desktop App](.github/workflows/desktop-build.yml) GitHub Actions workflow.
 
 ### Windows
-1. Download `Git Pensive Setup <version>.exe` (installer) or `Git Pensive <version>.exe` (portable) from the **Releases** page (or Actions workflow artifacts).
-2. Double-click the `.exe` to install or run.
+1. Download `Git Pensive Setup <version>.exe` from the **Releases** page (or Actions workflow artifacts).
+2. Double-click the Setup `.exe` to install and launch **Git Pensive**.
 3. If Windows SmartScreen displays *"Windows protected your PC"* (for unsigned community builds), click **More info** → **Run anyway**.
+
+### Automatic Updates
+Installed builds automatically check **GitHub Releases** on launch via `electron-updater`. When a newer version is released (e.g. `v1.0.1`), Git Pensive downloads it in the background and prompts you to **Restart & Update** with one click.
 
 ### Linux
 - **AppImage (universal — works on most distros):**
