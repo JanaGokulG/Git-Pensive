@@ -1,0 +1,67 @@
+appId: com.gitpensive.desktop
+productName: Git Pensive
+copyright: Copyright © 2027 Git Pensive
+
+directories:
+  output: release
+
+asar: true
+
+files:
+  - desktop/dist/**/*
+  - desktop/assets/**/*
+  - desktop/package.json
+  - server/dist/**/*
+  - server/package.json
+  - shared/dist/**/*
+  - shared/package.json
+  - client/dist/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.test.*"
+  - "!**/vitest*"
+  - "!**/client/src/**"
+  - "!**/server/src/**"
+  - "!**/shared/src/**"
+  - "!**/desktop/src/**"
+
+win:
+  icon: desktop/assets/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+mac:
+  icon: desktop/assets/icon.png
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+
+linux:
+  icon: desktop/assets/icon.png
+  category: Development
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+

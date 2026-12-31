@@ -32,8 +32,8 @@ export async function repoRoutes(app: FastifyInstance): Promise<void> {
         defaultBranch: repositories.defaultBranch,
         htmlUrl: repositories.htmlUrl,
         lastSyncedAt: repositories.lastSyncedAt,
-        branchCount: sql<number>`(SELECT COUNT(*)::int FROM ${branches} WHERE ${branches.repoId} = ${repositories.id})`,
-        deploymentCount: sql<number>`(SELECT COUNT(*)::int FROM ${deployments} WHERE ${deployments.repoId} = ${repositories.id})`,
+        branchCount: sql<number>`(SELECT COUNT(*) FROM ${branches} WHERE ${branches.repoId} = ${repositories.id})`,
+        deploymentCount: sql<number>`(SELECT COUNT(*) FROM ${deployments} WHERE ${deployments.repoId} = ${repositories.id})`,
       })
       .from(repositories)
       .orderBy(desc(repositories.lastSyncedAt), desc(repositories.createdAt));

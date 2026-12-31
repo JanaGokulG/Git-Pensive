@@ -2,6 +2,16 @@
   "name": "@git-pensive/server",
   "version": "1.0.0",
   "type": "module",
+  "exports": {
+    "./desktop-api": {
+      "types": "./dist/services/desktopApi.d.ts",
+      "default": "./dist/services/desktopApi.js"
+    },
+    "./errors": {
+      "types": "./dist/utils/errors.d.ts",
+      "default": "./dist/utils/errors.js"
+    }
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
@@ -15,12 +25,10 @@
     "@octokit/rest": "^21.1.1",
     "drizzle-orm": "^0.39.1",
     "fastify": "^5.2.1",
-    "pg": "^8.13.3",
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@types/node": "^22.13.1",
-    "@types/pg": "^8.11.11",
+    "@types/node": "^22.15.0",
     "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "vitest": "^3.0.5"

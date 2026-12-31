@@ -31,6 +31,7 @@ import {
   InsightsSkeleton,
 } from './components/Skeletons';
 import { PensiveLogo } from './components/Icons';
+import { DesktopTitleBar } from './components/DesktopTitleBar';
 import { AmbientMotes, INK_TRANSITION } from './components/AmbientMotes';
 import { LumosThemeWave } from './components/MagicEffects';
 import type { LayoutOrientation } from './utils/layoutDag';
@@ -95,6 +96,7 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    void window.gitPensive?.invoke('gitPensive:setTitleBarTheme', darkMode);
   }, [darkMode]);
 
   const handleToggleTheme = useCallback(() => {
@@ -338,12 +340,20 @@ export function App() {
   if (initialReady && !auth?.authenticated) {
     return (
       <MotionConfig reducedMotion="user">
-        {showSplash && <SplashScreen ready={initialReady} onFinish={() => setShowSplash(false)} />}
-        <AuthGate
-          darkMode={darkMode}
-          onToggleTheme={handleToggleTheme}
-          onConnect={handleSaveToken}
-        />
+        <div
+          className="flex h-screen w-screen flex-col overflow-hidden"
+          style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+        >
+          <DesktopTitleBar />
+          <div className="relative flex-1 min-h-0 overflow-hidden">
+            {showSplash && <SplashScreen ready={initialReady} onFinish={() => setShowSplash(false)} />}
+            <AuthGate
+              darkMode={darkMode}
+              onToggleTheme={handleToggleTheme}
+              onConnect={handleSaveToken}
+            />
+          </div>
+        </div>
         <LumosThemeWave pulseKey={themePulseKey} isLight={!darkMode} />
         <ErrorPopup
           error={errorState?.payload ?? null}
@@ -372,12 +382,16 @@ export function App() {
     );
   }
 
+  const activeRepoSummary = graph?.repo ?? repos.find((r) => r.id === selectedRepoId) ?? null;
+
   return (
     <MotionConfig reducedMotion="user">
     <div
-      className="flex h-screen w-screen overflow-hidden"
+      className="flex h-screen w-screen flex-col overflow-hidden"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
+      <DesktopTitleBar activeRepoName={activeRepoSummary?.fullName} />
+      <div className="flex flex-1 min-h-0 overflow-hidden">
       {showSplash && <SplashScreen ready={initialReady} onFinish={() => setShowSplash(false)} />}
 
       <Sidebar
@@ -601,6 +615,7 @@ export function App() {
           </motion.div>
         )}
       </AnimatePresence>
+      </div>
     </div>
     </MotionConfig>
   );

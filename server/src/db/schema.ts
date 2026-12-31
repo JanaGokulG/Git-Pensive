@@ -1,56 +1,56 @@
 import {
-  pgTable,
-  serial,
+  sqliteTable,
   text,
-  boolean,
   integer,
-  timestamp,
-  jsonb,
   primaryKey,
   uniqueIndex,
   index,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/sqlite-core';
 import type { PullRequestBadge } from '@git-pensive/shared';
 
-export const settings = pgTable('settings', {
+export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+    .notNull()
+    .$defaultFn(() => new Date()),
 });
 
-export const repositories = pgTable(
+export const repositories = sqliteTable(
   'repositories',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     owner: text('owner').notNull(),
     name: text('name').notNull(),
     fullName: text('full_name').notNull(),
     description: text('description'),
-    isPrivate: boolean('is_private').default(false).notNull(),
+    isPrivate: integer('is_private', { mode: 'boolean' }).default(false).notNull(),
     defaultBranch: text('default_branch').default('main').notNull(),
     htmlUrl: text('html_url').notNull(),
-    lastSyncedAt: timestamp('last_synced_at', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    lastSyncedAt: integer('last_synced_at', { mode: 'timestamp_ms' }),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
   },
   (table) => [uniqueIndex('repositories_full_name_idx').on(table.fullName)]
 );
 
-export const branches = pgTable(
+export const branches = sqliteTable(
   'branches',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     repoId: integer('repo_id')
       .notNull()
       .references(() => repositories.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     headSha: text('head_sha').notNull(),
-    isProtected: boolean('is_protected').default(false).notNull(),
+    isProtected: integer('is_protected', { mode: 'boolean' }).default(false).notNull(),
     color: text('color').notNull(),
   },
   (table) => [uniqueIndex('branches_repo_name_idx').on(table.repoId, table.name)]
 );
 
-export const commits = pgTable(
+export const commits = sqliteTable(
   'commits',
   {
     repoId: integer('repo_id')
@@ -61,12 +61,15 @@ export const commits = pgTable(
     authorName: text('author_name').notNull(),
     authorEmail: text('author_email'),
     authorAvatar: text('author_avatar'),
-    committedAt: timestamp('committed_at', { withTimezone: true }).notNull(),
-    parentShas: jsonb('parent_shas').$type<string[]>().notNull().default([]),
+    committedAt: integer('committed_at', { mode: 'timestamp_ms' }).notNull(),
+    parentShas: text('parent_shas', { mode: 'json' }).$type<string[]>().notNull().default([]),
     ciStatus: text('ci_status'),
     ciSummary: text('ci_summary'),
     ciUrl: text('ci_url'),
-    pullRequests: jsonb('pull_requests').$type<PullRequestBadge[]>().notNull().default([]),
+    pullRequests: text('pull_requests', { mode: 'json' })
+      .$type<PullRequestBadge[]>()
+      .notNull()
+      .default([]),
     htmlUrl: text('html_url').notNull(),
   },
   (table) => [
@@ -75,10 +78,10 @@ export const commits = pgTable(
   ]
 );
 
-export const deployments = pgTable(
+export const deployments = sqliteTable(
   'deployments',
   {
-    id: serial('id').primaryKey(),
+    id: integer('id').primaryKey({ autoIncrement: true }),
     repoId: integer('repo_id')
       .notNull()
       .references(() => repositories.id, { onDelete: 'cascade' }),
@@ -91,11 +94,12 @@ export const deployments = pgTable(
     status: text('status').notNull().default('success'),
     creator: text('creator'),
     description: text('description'),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .$defaultFn(() => new Date()),
   },
   (table) => [
     index('deployments_repo_env_idx').on(table.repoId, table.environment),
     index('deployments_repo_sha_idx').on(table.repoId, table.commitSha),
   ]
 );
-

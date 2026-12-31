@@ -1,17 +1,29 @@
 {
   "name": "git-pensive",
   "version": "1.0.0",
+  "description": "Git Pensive — Standalone cross-platform GitHub project & deployment tracker",
   "private": true,
+  "type": "module",
+  "main": "desktop/dist/main.js",
   "workspaces": [
     "shared",
     "server",
-    "client"
+    "client",
+    "desktop"
   ],
   "scripts": {
     "dev:server": "npm --workspace=server run dev",
     "dev:client": "npm --workspace=client run dev",
-    "build": "npm --workspace=shared run build && npm --workspace=server run build && npm --workspace=client run build",
+    "dev:desktop": "npm run build && node desktop/scripts/launch.mjs",
+    "build": "npm --workspace=shared run build && npm --workspace=server run build && npm --workspace=client run build && npm --workspace=desktop run build",
+    "package:dir": "npm run build && electron-builder --config electron-builder.yml --dir",
+    "package:win": "npm run build && electron-builder --config electron-builder.yml --win",
+    "package:mac": "npm run build && electron-builder --config electron-builder.yml --mac",
+    "package:linux": "npm run build && electron-builder --config electron-builder.yml --linux",
     "test": "npm --workspace=server run test"
+  },
+  "devDependencies": {
+    "electron": "^35.1.2",
+    "electron-builder": "^25.1.8"
   }
 }
-
