@@ -22,14 +22,12 @@ jobs:
             artifact_name: git-pensive-windows
             patterns: |
               release/*.exe
-              release/*.blockmap
           - os: macos-latest
             platform: mac
             artifact_name: git-pensive-macos
             patterns: |
               release/*.dmg
               release/*.zip
-              release/*.blockmap
           - os: ubuntu-latest
             platform: linux
             artifact_name: git-pensive-linux
