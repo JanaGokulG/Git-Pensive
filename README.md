@@ -2,7 +2,7 @@
 
 **Git Pensive** is a local-first, cross-platform desktop application for visualizing multi-branch GitHub commit graphs, pull requests, CI/CD check statuses, deployments, and environment drift.
 
-This branch (`desktop-release`) runs **100% standalone on Windows, Linux, and macOS**:
+This branch (`desktop-release`) runs **100% standalone on Windows and Linux**:
 - **Zero Docker** — no containers or `docker-compose` required.
 - **Zero Cloud Hosting** — no external server or hosted database to deploy or pay for.
 - **Zero Open Local Ports** — the React UI communicates directly with the desktop core over secure Electron IPC.
@@ -16,24 +16,18 @@ This branch (`desktop-release`) runs **100% standalone on Windows, Linux, and ma
 | Operating System | Data Directory (`gitpensive.db` & `.secret`) |
 | :--- | :--- |
 | **Windows** | `%APPDATA%\Git Pensive\` |
-| **macOS** | `~/Library/Application Support/Git Pensive/` |
 | **Linux** | `~/.config/Git Pensive/` |
 
 ---
 
 ## Option 1: Install Prebuilt Binaries (Recommended for End Users)
 
-Prebuilt installers for **Windows**, **macOS**, and **Linux** are generated automatically by the [Build Standalone Desktop App](.github/workflows/desktop-build.yml) GitHub Actions workflow.
+Prebuilt installers for **Windows** and **Linux** are generated automatically by the [Build Standalone Desktop App](.github/workflows/desktop-build.yml) GitHub Actions workflow.
 
 ### Windows
 1. Download `Git Pensive Setup <version>.exe` (installer) or `Git Pensive <version>.exe` (portable) from the **Releases** page (or Actions workflow artifacts).
 2. Double-click the `.exe` to install or run.
 3. If Windows SmartScreen displays *"Windows protected your PC"* (for unsigned community builds), click **More info** → **Run anyway**.
-
-### macOS (Apple Silicon `arm64` & Intel `x64`)
-1. Download the `.dmg` (or `.zip`) matching your Mac architecture from the **Releases** page.
-2. Open the `.dmg` and drag **Git Pensive** into your **Applications** folder.
-3. On first launch of an unsigned build, right-click **Git Pensive** in Applications → **Open** → **Open** (or allow it in **System Settings → Privacy & Security**).
 
 ### Linux
 - **AppImage (universal — works on most distros):**
@@ -93,9 +87,6 @@ Package for your current operating system (outputs are saved to `release/`):
 # Windows (.exe NSIS installer + portable .exe)
 npm run package:win
 
-# macOS (.dmg + .zip for arm64 & x64)
-npm run package:mac
-
 # Linux (.AppImage + .deb)
 npm run package:linux
 
@@ -105,17 +96,17 @@ npm run package:dir
 
 ---
 
-## Building All 3 OS Installers Automatically (GitHub Actions)
+## Building Windows & Linux Installers Automatically (GitHub Actions)
 
-You do not need a Mac or Linux machine to produce installers for all platforms. This repository includes `.github/workflows/desktop-build.yml`:
+You do not need both a Windows and Linux machine to produce installers for both platforms. This repository includes `.github/workflows/desktop-build.yml`:
 
-- **Manual Build:** Open your repository on GitHub → **Actions** → **Build Standalone Desktop App** → click **Run workflow** (select branch `desktop-release`). Download the Windows, macOS, and Linux installers from the run's **Artifacts** section.
+- **Manual Build:** Open your repository on GitHub → **Actions** → **Build Standalone Desktop App** → click **Run workflow** (select branch `desktop-release`). Download the Windows and Linux installers from the run's **Artifacts** section.
 - **Publish a GitHub Release:** Push a version tag starting with `v`:
   ```bash
   git tag v1.0.0
   git push origin v1.0.0
   ```
-  GitHub Actions will build Windows, macOS, and Linux installers in parallel and automatically attach them to a new **GitHub Release**.
+  GitHub Actions will build Windows and Linux installers in parallel and automatically attach them to a new **GitHub Release**.
 
 ---
 

@@ -20,7 +20,6 @@
     "build": "npm --workspace=shared run build && npm --workspace=server run build && npm --workspace=client run build && npm --workspace=desktop run build",
     "package:dir": "npm run build && electron-builder --config electron-builder.yml --dir",
     "package:win": "npm run build && electron-builder --config electron-builder.yml --win",
-    "package:mac": "npm run build && electron-builder --config electron-builder.yml --mac",
     "package:linux": "npm run build && electron-builder --config electron-builder.yml --linux",
     "test": "npm --workspace=server run test"
   },
