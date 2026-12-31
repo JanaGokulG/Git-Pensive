@@ -30,7 +30,7 @@ Prebuilt installers for **Windows** and **Linux** are generated automatically by
 3. If Windows SmartScreen displays *"Windows protected your PC"* (for unsigned community builds), click **More info** → **Run anyway**.
 
 ### Automatic Updates
-Installed builds automatically check **GitHub Releases** on launch via `electron-updater`. When a newer version is released (e.g. `v1.0.1`), Git Pensive downloads it in the background and prompts you to **Restart & Update** with one click.
+Installed builds automatically check **GitHub Releases** on launch. When a newer version is released (e.g. `v1.0.1`), Git Pensive prompts you to **Download & Update** — on Windows it downloads the new Setup `.exe` and launches it automatically to update in place.
 
 ### Linux
 - **AppImage (universal — works on most distros):**

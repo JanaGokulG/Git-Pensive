@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -62,40 +63,75 @@ function applyTitleBarTheme(win: BrowserWindowType, darkMode: boolean): void {
   }
 }
 
-function setupAutoUpdater(): void {
+function isNewerVersion(latestTag: string, currentVersion: string): boolean {
+  const parse = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(latestTag);
+  const b = parse(currentVersion);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av > bv) return true;
+    if (av < bv) return false;
+  }
+  return false;
+}
+
+async function setupAutoUpdater(): Promise<void> {
   if (!app.isPackaged) return;
   try {
-    const { autoUpdater } = require('electron-updater') as typeof import('electron-updater');
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    const res = await fetch('https://api.github.com/repos/JanaGokulG/Git-Pensive/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Git-Pensive-Desktop' },
+    });
+    if (!res.ok) return;
 
-    autoUpdater.on('update-downloaded', (info) => {
-      const targetWin = mainWindow ?? undefined;
-      void dialog
-        .showMessageBox(targetWin as BrowserWindowType, {
-          type: 'info',
-          title: 'Update Ready',
-          message: `Git Pensive ${info.version} has been downloaded.`,
-          detail: 'Restart now to install the latest update, or it will install automatically when you close the app.',
-          buttons: ['Restart & Update', 'Later'],
-          defaultId: 0,
-          cancelId: 1,
-        })
-        .then(({ response }) => {
-          if (response === 0) {
-            closeDatabaseFn?.();
-            autoUpdater.quitAndInstall();
-          }
-        });
+    const release = (await res.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      assets?: Array<{ name: string; browser_download_url: string }>;
+    };
+    const latestTag = release.tag_name;
+    if (!latestTag || !isNewerVersion(latestTag, app.getVersion())) return;
+
+    const winSetupAsset = release.assets?.find((a) => /setup.*\.exe$/i.test(a.name));
+    const targetWin = mainWindow ?? undefined;
+
+    const { response } = await dialog.showMessageBox(targetWin as BrowserWindowType, {
+      type: 'info',
+      title: 'Update Available',
+      message: `Git Pensive ${latestTag} is available (you have v${app.getVersion()}).`,
+      detail:
+        process.platform === 'win32' && winSetupAsset
+          ? 'Click "Download & Update" to download the installer and update automatically.'
+          : 'Click "Download & Update" to open the latest release page.',
+      buttons: ['Download & Update', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
     });
 
-    autoUpdater.on('error', () => {
-      // Silently ignore offline or update-check errors so they never interrupt the user
-    });
+    if (response !== 0) return;
 
-    void autoUpdater.checkForUpdates().catch(() => {});
+    if (process.platform === 'win32' && winSetupAsset) {
+      const dlRes = await fetch(winSetupAsset.browser_download_url);
+      if (!dlRes.ok) {
+        if (release.html_url) void shell.openExternal(release.html_url);
+        return;
+      }
+      const installerPath = path.join(os.tmpdir(), winSetupAsset.name);
+      const buffer = Buffer.from(await dlRes.arrayBuffer());
+      fs.writeFileSync(installerPath, buffer);
+      closeDatabaseFn?.();
+      await shell.openPath(installerPath);
+      app.quit();
+    } else if (release.html_url) {
+      void shell.openExternal(release.html_url);
+    }
   } catch {
-    // Ignore if updater is unavailable in unpacked dev builds
+    // Silently ignore offline or rate-limit errors so they never interrupt startup
   }
 }
 
@@ -243,7 +279,7 @@ if (gotSingleInstanceLock) {
       });
 
       mainWindow = createWindow();
-      setupAutoUpdater();
+      void setupAutoUpdater();
 
       app.on('activate', () => {
         if (BrowserWindow.getAllWindows().length === 0) {
