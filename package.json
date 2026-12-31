@@ -2,6 +2,8 @@
   "name": "git-pensive",
   "version": "1.0.0",
   "description": "Git Pensive — Standalone cross-platform GitHub project & deployment tracker",
+  "author": "Jana Gokul G <janagokul2007@gmail.com>",
+  "homepage": "https://github.com/JanaGokulG/Git-Pensive",
   "private": true,
   "type": "module",
   "main": "desktop/dist/main.js",
