@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gitpensive-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gitpensive}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gitpensive_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-gitpensive}
+    volumes:
+      - gitpensive_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gitpensive} -d ${POSTGRES_DB:-gitpensive}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gitpensive-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgres://${POSTGRES_USER:-gitpensive}:${POSTGRES_PASSWORD:-gitpensive_secret}@db:5432/${POSTGRES_DB:-gitpensive}
+      DATA_DIR: /data
+      APP_SECRET_KEY: ${APP_SECRET_KEY:-}
+    volumes:
+      - gitpensive_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  gitpensive_pgdata:
+  gitpensive_data:
+

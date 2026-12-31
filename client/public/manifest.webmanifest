@@ -1,0 +1,17 @@
+{
+  "name": "Git Pensive",
+  "short_name": "Git Pensive",
+  "description": "Multi-branch commit & deployment visualizer",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0E0D0C",
+  "theme_color": "#0E0D0C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

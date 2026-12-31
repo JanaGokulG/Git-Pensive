@@ -1,0 +1,190 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F6F3EC;
+  --bg-surface: #EFECE3;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #E7E2D6;
+  --border-hairline: #DDD6C7;
+  --border-strong: #C6BCAA;
+  --text-primary: #1A1715;
+  --text-secondary: #5B544B;
+  --text-muted: #8A8277;
+  --accent: #9A7228;
+  --accent-hover: #7E5B1E;
+  --accent-soft: rgba(154, 114, 40, 0.11);
+  --accent-ink: #FFFFFF;
+  --sage: #2E7D54;
+  --sage-soft: rgba(46, 125, 84, 0.11);
+  --crimson: #B4483E;
+  --crimson-soft: rgba(180, 72, 62, 0.11);
+  color-scheme: light;
+}
+
+html.dark {
+  --bg-canvas: #0E0D0C;
+  --bg-surface: #141210;
+  --bg-elevated: #1A1715;
+  --bg-hover: #231F1C;
+  --border-hairline: #292521;
+  --border-strong: #3E3832;
+  --text-primary: #F2EFE9;
+  --text-secondary: #A8A095;
+  --text-muted: #6F685F;
+  --accent: #C8A25A;
+  --accent-hover: #DBB873;
+  --accent-soft: rgba(200, 162, 90, 0.13);
+  --accent-ink: #141210;
+  --sage: #5EA37A;
+  --sage-soft: rgba(94, 163, 122, 0.13);
+  --crimson: #C9645B;
+  --crimson-soft: rgba(201, 100, 91, 0.14);
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+
+  code, pre, .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.font-serif-display {
+  font-family: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+}
+
+/* Shimmer skeleton */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(168, 160, 149, 0.08) 25%,
+    rgba(200, 162, 90, 0.16) 50%,
+    rgba(168, 160, 149, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Refined motion */
+@keyframes subtleReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.975) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes hairlineGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes slowOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-fade-in-up {
+  animation: subtleReveal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-in-right {
+  animation: slideInRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-pop {
+  animation: modalPop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hairline-grow {
+  transform-origin: left center;
+  animation: hairlineGrow 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-slow-orbit {
+  animation: slowOrbit 26s linear infinite;
+}
+
+/* React Flow overrides */
+.react-flow__controls {
+  border-radius: 8px !important;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
+}
+
+.react-flow__controls-button {
+  background: var(--bg-elevated) !important;
+  color: var(--text-secondary) !important;
+  border-bottom: 1px solid var(--border-hairline) !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
+}
+
+.react-flow__minimap {
+  border-radius: 8px !important;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
