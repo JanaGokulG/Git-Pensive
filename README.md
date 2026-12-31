@@ -125,3 +125,4 @@ You do not need a Mac or Linux machine to produce installers for all platforms. 
 2. Create a GitHub **Personal Access Token** (Classic with `repo` scope, or Fine-Grained with read access to Contents, Metadata, Pull Requests, Deployments, and Checks).
 3. Paste your token into the **Token Vault** — it is validated directly against GitHub and encrypted locally on your machine.
 4. Click **Add Repository** to start syncing and visualizing branches, commits, PRs, CI checks, and deployments.
+
