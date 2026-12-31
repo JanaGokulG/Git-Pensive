@@ -32,6 +32,7 @@ import {
 } from './components/Skeletons';
 import { PensiveLogo } from './components/Icons';
 import { AmbientMotes, INK_TRANSITION } from './components/AmbientMotes';
+import { LumosThemeWave } from './components/MagicEffects';
 import type { LayoutOrientation } from './utils/layoutDag';
 
 function toErrorPayload(err: unknown): ApiErrorPayload {
@@ -45,6 +46,7 @@ function toErrorPayload(err: unknown): ApiErrorPayload {
 
 export function App() {
   const [darkMode, setDarkMode] = useState(true);
+  const [themePulseKey, setThemePulseKey] = useState(0);
   const [showSplash, setShowSplash] = useState(true);
   const [initialReady, setInitialReady] = useState(false);
 
@@ -94,6 +96,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  const handleToggleTheme = useCallback(() => {
+    setDarkMode((d) => !d);
+    setThemePulseKey((k) => k + 1);
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     setLoadingRepos(true);
@@ -334,9 +341,10 @@ export function App() {
         {showSplash && <SplashScreen ready={initialReady} onFinish={() => setShowSplash(false)} />}
         <AuthGate
           darkMode={darkMode}
-          onToggleTheme={() => setDarkMode((d) => !d)}
+          onToggleTheme={handleToggleTheme}
           onConnect={handleSaveToken}
         />
+        <LumosThemeWave pulseKey={themePulseKey} isLight={!darkMode} />
         <ErrorPopup
           error={errorState?.payload ?? null}
           onClose={() => setErrorState(null)}
@@ -385,8 +393,9 @@ export function App() {
         onDeleteRepo={handleDeleteRepo}
         onOpenAddRepo={() => setAddRepoOpen(true)}
         onOpenVault={() => setVaultOpen(true)}
-        onToggleTheme={() => setDarkMode((d) => !d)}
+        onToggleTheme={handleToggleTheme}
       />
+      <LumosThemeWave pulseKey={themePulseKey} isLight={!darkMode} />
 
       <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
         <TopBar

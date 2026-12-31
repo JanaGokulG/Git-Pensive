@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { BranchInfo, CommitNodeData } from '@git-pensive/shared';
 import { WIZARD_SPRING } from './AmbientMotes';
+import { PensieveVortex } from './MagicEffects';
 
 interface InspectorDrawerProps {
   commit: CommitNodeData | null;
@@ -70,7 +71,7 @@ export function InspectorDrawer({
             style={{ borderColor: 'var(--border-hairline)' }}
           >
             <div className="flex items-center gap-2">
-              <GitCommitHorizontal className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              <PensieveVortex className="h-5 w-5" />
               <span
                 className="text-[11px] font-semibold uppercase tracking-widest"
                 style={{ color: 'var(--text-muted)' }}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PensiveLogo } from './Icons';
 import { AmbientMotes } from './AmbientMotes';
+import { MarauderFootprints } from './MagicEffects';
 
 const TAGLINES = [
   'I solemnly swear to track every branch...',
@@ -61,6 +62,8 @@ export function SplashScreen({ ready, onFinish }: SplashScreenProps) {
         <div className="mt-1 h-[1.5px] w-44 overflow-hidden bg-[#1E3448]">
           <div className="animate-hairline-grow h-full w-full bg-[#E5C07B]" />
         </div>
+
+        <MarauderFootprints steps={6} className="mt-2 opacity-80" />
       </div>
     </div>
   );

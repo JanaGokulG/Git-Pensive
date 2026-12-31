@@ -1,4 +1,5 @@
 import React from 'react';
+import { MarauderFootprints } from './MagicEffects';
 
 export function SidebarRepoSkeleton() {
   return (
@@ -21,12 +22,15 @@ export function GraphCanvasSkeleton() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden" aria-label="Loading commit graph">
       <div
-        className="flex items-center gap-2 border-b px-5 py-2.5"
+        className="flex items-center justify-between gap-2 border-b px-5 py-2.5"
         style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-surface)' }}
       >
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="skeleton-shimmer h-6 w-24 rounded-md" />
-        ))}
+        <div className="flex items-center gap-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton-shimmer h-6 w-24 rounded-md" />
+          ))}
+        </div>
+        <MarauderFootprints steps={4} className="opacity-70" />
       </div>
       <div className="flex-1 divide-y" style={{ borderColor: 'var(--border-hairline)' }}>
         {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
