@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, GitBranch, Globe, Lock, Moon, Sun } from 'lucide-react';
+import { ArrowRight, BookOpen, Download, GitBranch, Globe, Lock, Moon, Sun } from 'lucide-react';
 import { PensiveLogo } from './Icons';
 import { PatGuide } from './PatGuide';
 import { AmbientMotes, WIZARD_SPRING } from './AmbientMotes';
@@ -9,9 +9,17 @@ interface AuthGateProps {
   darkMode: boolean;
   onToggleTheme: () => void;
   onConnect: (token: string) => Promise<void>;
+  onOpenTour: () => void;
+  onCheckUpdates: () => void;
 }
 
-export function AuthGate({ darkMode, onToggleTheme, onConnect }: AuthGateProps) {
+export function AuthGate({
+  darkMode,
+  onToggleTheme,
+  onConnect,
+  onOpenTour,
+  onCheckUpdates,
+}: AuthGateProps) {
   const [token, setToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,18 +49,46 @@ export function AuthGate({ darkMode, onToggleTheme, onConnect }: AuthGateProps) 
             Git <span style={{ color: 'var(--accent)' }}>Pensive</span>
           </span>
         </div>
-        <button
-          onClick={onToggleTheme}
-          className="rounded-md border p-2 transition-colors cursor-pointer"
-          style={{
-            borderColor: 'var(--border-hairline)',
-            color: 'var(--text-secondary)',
-            backgroundColor: 'var(--bg-elevated)',
-          }}
-          title={darkMode ? 'Switch to light parchment' : 'Switch to dark ink'}
-        >
-          {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenTour}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              borderColor: 'var(--border-hairline)',
+              color: 'var(--text-secondary)',
+              backgroundColor: 'var(--bg-elevated)',
+            }}
+            title="Take the Wizarding Tour"
+          >
+            <BookOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+            <span>Tour</span>
+          </button>
+          <button
+            onClick={onCheckUpdates}
+            className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+            style={{
+              borderColor: 'var(--border-hairline)',
+              color: 'var(--text-secondary)',
+              backgroundColor: 'var(--bg-elevated)',
+            }}
+            title="Check for Updates"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Updates</span>
+          </button>
+          <button
+            onClick={onToggleTheme}
+            className="rounded-md border p-2 transition-colors cursor-pointer"
+            style={{
+              borderColor: 'var(--border-hairline)',
+              color: 'var(--text-secondary)',
+              backgroundColor: 'var(--bg-elevated)',
+            }}
+            title={darkMode ? 'Switch to light parchment' : 'Switch to dark ink'}
+          >
+            {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
       </div>
 
       {/* Main editorial 2-column layout */}

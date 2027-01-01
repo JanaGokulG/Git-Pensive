@@ -8,6 +8,9 @@ import {
   ExternalLink,
   GitPullRequest,
   Globe,
+  Hand,
+  Lock,
+  RotateCcw,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -67,11 +70,31 @@ export function GraphCanvas({
   const [density, setDensity] = useState<MapDensityMode>('25');
   const [hoveredSha, setHoveredSha] = useState<string | null>(null);
   const [bursts, setBursts] = useState<SparkBurst[]>([]);
+  const [dragEnabled, setDragEnabled] = useState(true);
+  const [nodeOffsets, setNodeOffsets] = useState<Record<string, { dx: number; dy: number }>>({});
+  const [draggingSha, setDraggingSha] = useState<string | null>(null);
+  const dragRef = useRef<{
+    sha: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origDx: number;
+    origDy: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef<string | null>(null);
 
   // Reset to clean Latest 25 when switching repositories
   useEffect(() => {
     setDensity(filteredCommits.length > 25 ? '25' : 'all');
   }, [graph.repo.id]);
+
+  // Reset custom dragged offsets when switching repository or density window
+  useEffect(() => {
+    setNodeOffsets({});
+    setDraggingSha(null);
+    dragRef.current = null;
+  }, [graph.repo.id, density]);
 
   // If a focused commit or comparison highlight requires seeing older commits, switch to All automatically
   useEffect(() => {
@@ -199,7 +222,33 @@ export function GraphCanvas({
   }, [displayCommits, colsPerRow]);
 
   const hasHighlight = highlightedShas.size > 0;
-  const activeFocusSha = hoveredSha || selectedSha;
+  const activeFocusSha = draggingSha || hoveredSha || selectedSha;
+  const hasMovedNodes = useMemo(
+    () => Object.values(nodeOffsets).some((o) => o.dx !== 0 || o.dy !== 0),
+    [nodeOffsets]
+  );
+
+  const effectivePositions = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    for (const [sha, base] of positions.entries()) {
+      const offset = nodeOffsets[sha];
+      if (offset && (offset.dx !== 0 || offset.dy !== 0)) {
+        map.set(sha, {
+          x: Math.max(
+            NODE_RADIUS + 24,
+            Math.min(canvasWidth - NODE_RADIUS - 24, base.x + offset.dx)
+          ),
+          y: Math.max(
+            NODE_RADIUS + 56,
+            Math.min(canvasHeight - NODE_RADIUS - 56, base.y + offset.dy)
+          ),
+        });
+      } else {
+        map.set(sha, base);
+      }
+    }
+    return map;
+  }, [positions, nodeOffsets, canvasWidth, canvasHeight]);
 
   // Build clean, overlap-free directional arrows; fade long multi-band jumps unless focused
   const edgePaths = useMemo(() => {
@@ -216,8 +265,8 @@ export function GraphCanvas({
     const turnTrack = new Map<string, number>();
 
     for (const edge of graph.edges) {
-      const from = positions.get(edge.target);
-      const to = positions.get(edge.source);
+      const from = effectivePositions.get(edge.target);
+      const to = effectivePositions.get(edge.source);
       const fromMeta = metaBySha.get(edge.target);
       const toMeta = metaBySha.get(edge.source);
       if (!from || !to || !fromMeta || !toMeta) continue;
@@ -231,8 +280,31 @@ export function GraphCanvas({
       // Hide non-focused multi-band jumps (>1 row away) to keep large graphs ultra-clean
       if (isLongJump && !touchesFocus && !hasHighlight) continue;
 
+      const fromOffset = nodeOffsets[edge.target];
+      const toOffset = nodeOffsets[edge.source];
+      const isCustomRouted = Boolean(
+        (fromOffset && (fromOffset.dx !== 0 || fromOffset.dy !== 0)) ||
+          (toOffset && (toOffset.dx !== 0 || toOffset.dy !== 0))
+      );
+
       let d: string;
-      if (bandDiff === 0) {
+      if (isCustomRouted) {
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const startX = from.x + ux * (NODE_RADIUS + 6);
+        const startY = from.y + uy * (NODE_RADIUS + 6);
+        const endX = to.x - ux * ARROW_GAP;
+        const endY = to.y - uy * ARROW_GAP;
+        const bend = Math.min(44, dist * 0.18);
+        const ctrl1X = startX + (endX - startX) * 0.35 - uy * bend * 0.16;
+        const ctrl1Y = startY + (endY - startY) * 0.35 + ux * bend * 0.16;
+        const ctrl2X = startX + (endX - startX) * 0.65 - uy * bend * 0.16;
+        const ctrl2Y = startY + (endY - startY) * 0.65 + ux * bend * 0.16;
+        d = `M ${startX} ${startY} C ${ctrl1X} ${ctrl1Y}, ${ctrl2X} ${ctrl2Y}, ${endX} ${endY}`;
+      } else if (bandDiff === 0) {
         const goingRight = to.x >= from.x;
         const dir = goingRight ? 1 : -1;
         const dxCenter = Math.abs(to.x - from.x);
@@ -300,7 +372,15 @@ export function GraphCanvas({
     }
 
     return paths;
-  }, [graph.edges, positions, metaBySha, hasHighlight, highlightedShas, activeFocusSha]);
+  }, [
+    graph.edges,
+    effectivePositions,
+    nodeOffsets,
+    metaBySha,
+    hasHighlight,
+    highlightedShas,
+    activeFocusSha,
+  ]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -388,6 +468,45 @@ export function GraphCanvas({
             );
           })}
         </div>
+
+        {/* Interactive Node Dragging Toggle & Reparo Reset */}
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={() => setDragEnabled((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium shadow-md backdrop-blur-md transition-colors cursor-pointer"
+          style={{
+            backgroundColor: dragEnabled ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+            borderColor: dragEnabled ? 'var(--accent)' : 'var(--border-hairline)',
+            color: dragEnabled ? 'var(--accent)' : 'var(--text-secondary)',
+          }}
+          title={
+            dragEnabled
+              ? 'Wingardium Leviosa active — drag any commit node to rearrange (click to lock)'
+              : 'Nodes locked — click to enable interactive dragging'
+          }
+        >
+          {dragEnabled ? <Hand className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+          <span>{dragEnabled ? 'Drag Nodes' : 'Locked'}</span>
+        </motion.button>
+
+        {hasMovedNodes && (
+          <motion.button
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={() => setNodeOffsets({})}
+            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium shadow-md backdrop-blur-md transition-colors cursor-pointer"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+            title="Reparo — Restore all dragged commit nodes to their original layout"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Reparo</span>
+          </motion.button>
+        )}
       </div>
 
       {/* Comparison highlight banner */}
@@ -536,12 +655,13 @@ export function GraphCanvas({
 
             {/* Interactive Circular Commit Nodes + Arrow Callout Boxes */}
             {orderedCommits.map((commit) => {
-              const pos = positions.get(commit.sha);
+              const pos = effectivePositions.get(commit.sha);
               const meta = metaBySha.get(commit.sha);
               if (!pos || !meta) return null;
 
               const branchColor = branchColorMap.get(commit.primaryBranch) || '#64C5EB';
               const isSelected = selectedSha === commit.sha;
+              const isDragging = draggingSha === commit.sha;
               const isHighlighted = highlightedShas.has(commit.sha);
               const isDimmed = hasHighlight && !isHighlighted;
               const hasHead = commit.headBranches.length > 0;
@@ -598,19 +718,96 @@ export function GraphCanvas({
                     if (el) nodeRefs.current.set(commit.sha, el);
                     else nodeRefs.current.delete(commit.sha);
                   }}
-                  onMouseEnter={() => setHoveredSha(commit.sha)}
+                  onMouseEnter={() => {
+                    if (!draggingSha) setHoveredSha(commit.sha);
+                  }}
                   onMouseLeave={() => setHoveredSha((curr) => (curr === commit.sha ? null : curr))}
+                  onPointerDown={(e) => {
+                    if (!dragEnabled || e.button !== 0) return;
+                    if ((e.target as HTMLElement).closest('a')) return;
+                    const currOffset = nodeOffsets[commit.sha] ?? { dx: 0, dy: 0 };
+                    dragRef.current = {
+                      sha: commit.sha,
+                      pointerId: e.pointerId,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      origDx: currOffset.dx,
+                      origDy: currOffset.dy,
+                      moved: false,
+                    };
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={(e) => {
+                    const active = dragRef.current;
+                    if (!active || active.sha !== commit.sha || active.pointerId !== e.pointerId) {
+                      return;
+                    }
+                    const deltaX = e.clientX - active.startX;
+                    const deltaY = e.clientY - active.startY;
+                    if (!active.moved && Math.hypot(deltaX, deltaY) > 4) {
+                      active.moved = true;
+                      setDraggingSha(commit.sha);
+                    }
+                    if (active.moved) {
+                      setNodeOffsets((prev) => ({
+                        ...prev,
+                        [commit.sha]: {
+                          dx: active.origDx + deltaX,
+                          dy: active.origDy + deltaY,
+                        },
+                      }));
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    const active = dragRef.current;
+                    if (!active || active.sha !== commit.sha || active.pointerId !== e.pointerId) {
+                      return;
+                    }
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                    if (active.moved) {
+                      suppressClickRef.current = commit.sha;
+                      setTimeout(() => {
+                        if (suppressClickRef.current === commit.sha) {
+                          suppressClickRef.current = null;
+                        }
+                      }, 50);
+                    }
+                    dragRef.current = null;
+                    setDraggingSha(null);
+                  }}
+                  onPointerCancel={(e) => {
+                    const active = dragRef.current;
+                    if (!active || active.sha !== commit.sha) return;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                    dragRef.current = null;
+                    setDraggingSha(null);
+                  }}
                   onClick={() => {
+                    if (suppressClickRef.current === commit.sha) {
+                      suppressClickRef.current = null;
+                      return;
+                    }
                     triggerSparkBurst(pos.x, pos.y);
                     onSelectCommit(commit);
                   }}
-                  className="group absolute flex items-center justify-center cursor-pointer"
+                  className={`group absolute flex items-center justify-center select-none ${
+                    dragEnabled
+                      ? isDragging
+                        ? 'cursor-grabbing z-50'
+                        : 'cursor-grab z-10'
+                      : 'cursor-pointer z-10'
+                  }`}
                   style={{
                     left: pos.x - NODE_RADIUS,
                     top: pos.y - NODE_RADIUS,
                     width: NODE_RADIUS * 2,
                     height: NODE_RADIUS * 2,
                     opacity: isDimmed ? 0.22 : 1,
+                    touchAction: dragEnabled ? 'none' : undefined,
                   }}
                 >
                   {/* Top Callout Box with Downward Arrow */}
@@ -646,12 +843,15 @@ export function GraphCanvas({
                     className="relative flex h-[38px] w-[38px] items-center justify-center rounded-full border-[3px]"
                     style={{
                       backgroundColor: branchColor,
-                      borderColor: isSelected || isHighlighted ? '#E5C07B' : '#081119',
-                      boxShadow: isSelected
-                        ? '0 0 0 4px rgba(229, 192, 123, 0.36), 0 6px 16px rgba(0,0,0,0.4)'
-                        : liveEnv
-                          ? '0 0 0 3px rgba(61, 214, 181, 0.32), 0 4px 10px rgba(0,0,0,0.28)'
-                          : '0 3px 10px rgba(0,0,0,0.28)',
+                      borderColor:
+                        isDragging || isSelected || isHighlighted ? '#E5C07B' : '#081119',
+                      boxShadow: isDragging
+                        ? '0 0 0 5px rgba(229, 192, 123, 0.45), 0 10px 24px rgba(0,0,0,0.5)'
+                        : isSelected
+                          ? '0 0 0 4px rgba(229, 192, 123, 0.36), 0 6px 16px rgba(0,0,0,0.4)'
+                          : liveEnv
+                            ? '0 0 0 3px rgba(61, 214, 181, 0.32), 0 4px 10px rgba(0,0,0,0.28)'
+                            : '0 3px 10px rgba(0,0,0,0.28)',
                     }}
                   >
                     {isSelected && (
@@ -744,7 +944,7 @@ export function GraphCanvas({
                     style={{
                       backgroundColor: 'var(--bg-elevated)',
                       borderColor: 'var(--border-strong)',
-                      display: topCallout ? 'none' : undefined,
+                      display: topCallout || isDragging ? 'none' : undefined,
                     }}
                   >
                     <div className="flex items-center justify-between gap-2 font-mono text-[10px]">

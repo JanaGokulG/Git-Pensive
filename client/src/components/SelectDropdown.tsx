@@ -53,10 +53,10 @@ export function SelectDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+        className="flex h-8 w-full items-center justify-between gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap"
         style={{
           backgroundColor: 'var(--bg-canvas)',
-          borderColor: open ? 'var(--accent)' : 'var(--border-strong)',
+          borderColor: open ? 'var(--accent)' : 'var(--border-hairline)',
           color: 'var(--text-primary)',
         }}
         aria-haspopup="listbox"

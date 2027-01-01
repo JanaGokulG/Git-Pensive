@@ -8,6 +8,9 @@ import type {
   GraphPayload,
   InsightsPayload,
   RepoSummary,
+  UpdateCheckResult,
+  UpdateDownloadRequest,
+  UpdateDownloadResult,
 } from '@git-pensive/shared';
 
 export class ClientApiError extends Error {
@@ -127,5 +130,86 @@ export const api = {
     request<{ ok: boolean }>(`/api/repos/${repoId}/deployments/${deploymentId}`, {
       method: 'DELETE',
     }),
+
+  checkForUpdates: async (): Promise<UpdateCheckResult> => {
+    const currentVersion = '1.2.0';
+    try {
+      const res = await fetch(
+        'https://api.github.com/repos/JanaGokulG/Git-Pensive/releases/latest',
+        { headers: { Accept: 'application/vnd.github+json' } }
+      );
+      if (res.status === 404) {
+        return {
+          status: 'up-to-date',
+          currentVersion,
+          latestVersion: `v${currentVersion}`,
+          releaseUrl: 'https://github.com/JanaGokulG/Git-Pensive/releases',
+        };
+      }
+      if (!res.ok) {
+        return {
+          status: 'error',
+          currentVersion,
+          errorMessage: `GitHub Releases returned status ${res.status}`,
+        };
+      }
+      const release = (await res.json()) as {
+        tag_name?: string;
+        name?: string;
+        body?: string;
+        html_url?: string;
+        assets?: Array<{ name: string; browser_download_url: string }>;
+      };
+      const latestTag = release.tag_name;
+      if (!latestTag) {
+        return { status: 'up-to-date', currentVersion, releaseUrl: release.html_url };
+      }
+      const parse = (v: string) =>
+        v
+          .replace(/^v/i, '')
+          .split('-')[0]
+          .split('.')
+          .map((n) => Number.parseInt(n, 10) || 0);
+      const a = parse(latestTag);
+      const b = parse(currentVersion);
+      let newer = false;
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if ((a[i] ?? 0) > (b[i] ?? 0)) {
+          newer = true;
+          break;
+        }
+        if ((a[i] ?? 0) < (b[i] ?? 0)) break;
+      }
+      const winAsset = release.assets?.find((x) => /setup.*\.exe$/i.test(x.name));
+      return {
+        status: newer ? 'update-available' : 'up-to-date',
+        currentVersion,
+        latestVersion: latestTag,
+        releaseName: release.name,
+        releaseNotes: release.body,
+        releaseUrl: release.html_url,
+        downloadUrl: winAsset?.browser_download_url ?? release.html_url,
+        assetName: winAsset?.name,
+      };
+    } catch (err) {
+      return {
+        status: 'error',
+        currentVersion,
+        errorMessage:
+          err instanceof Error ? err.message : 'Unable to reach GitHub Releases right now.',
+      };
+    }
+  },
+
+  downloadUpdate: async (req: UpdateDownloadRequest): Promise<UpdateDownloadResult> => {
+    const url =
+      req.downloadUrl || req.releaseUrl || 'https://github.com/JanaGokulG/Git-Pensive/releases';
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return {
+      started: true,
+      mode: 'browser',
+      message: 'Opened the latest release download in a new tab.',
+    };
+  },
 };
 

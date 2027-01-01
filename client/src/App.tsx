@@ -25,6 +25,8 @@ import { AddRepoModal } from './components/AddRepoModal';
 import { TokenVaultModal } from './components/TokenVaultModal';
 import { DeploymentModal } from './components/DeploymentModal';
 import { ErrorPopup } from './components/ErrorPopup';
+import { WizardingTourModal, TOUR_STORAGE_KEY } from './components/WizardingTourModal';
+import { UpdateModal } from './components/UpdateModal';
 import {
   EnvironmentsTableSkeleton,
   GraphCanvasSkeleton,
@@ -74,6 +76,9 @@ export function App() {
 
   const [addRepoOpen, setAddRepoOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [hasUpdateAvailable, setHasUpdateAvailable] = useState(false);
   const [deployModalCommit, setDeployModalCommit] = useState<CommitNodeData | null | undefined>(
     undefined
   );
@@ -131,6 +136,19 @@ export function App() {
   useEffect(() => {
     loadWorkspace();
   }, []);
+
+  // Automatically trigger the Harry Potter-themed tour on first visit
+  useEffect(() => {
+    if (!initialReady || showSplash) return;
+    try {
+      const completed = localStorage.getItem(TOUR_STORAGE_KEY);
+      if (!completed) {
+        setTourOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [initialReady, showSplash]);
 
   const loadGraph = useCallback(
     async (repoId: number) => {
@@ -343,8 +361,17 @@ export function App() {
           darkMode={darkMode}
           onToggleTheme={handleToggleTheme}
           onConnect={handleSaveToken}
+          onOpenTour={() => setTourOpen(true)}
+          onCheckUpdates={() => setUpdateModalOpen(true)}
         />
         <LumosThemeWave pulseKey={themePulseKey} isLight={!darkMode} />
+        <WizardingTourModal open={tourOpen} onClose={() => setTourOpen(false)} />
+        <UpdateModal
+          open={updateModalOpen}
+          onClose={() => setUpdateModalOpen(false)}
+          onUpdateStatusChange={setHasUpdateAvailable}
+          onToast={showToast}
+        />
         <ErrorPopup
           error={errorState?.payload ?? null}
           onClose={() => setErrorState(null)}
@@ -417,6 +444,9 @@ export function App() {
           }
           syncing={syncing}
           onSync={handleSync}
+          onOpenTour={() => setTourOpen(true)}
+          onCheckUpdates={() => setUpdateModalOpen(true)}
+          hasUpdateAvailable={hasUpdateAvailable}
         />
 
         <main className="relative flex-1 overflow-hidden">
@@ -581,6 +611,15 @@ export function App() {
         onClose={() => setErrorState(null)}
         onRetry={errorState?.retry}
         onOpenSettings={() => setVaultOpen(true)}
+      />
+
+      <WizardingTourModal open={tourOpen} onClose={() => setTourOpen(false)} />
+
+      <UpdateModal
+        open={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+        onUpdateStatusChange={setHasUpdateAvailable}
+        onToast={showToast}
       />
 
       <AnimatePresence>
