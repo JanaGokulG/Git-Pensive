@@ -17,6 +17,8 @@ const ALLOWED_CHANNELS = new Set([
   'gitPensive:createDeployment',
   'gitPensive:deleteDeployment',
   'gitPensive:setTitleBarTheme',
+  'gitPensive:checkForUpdates',
+  'gitPensive:downloadUpdate',
 ]);
 
 contextBridge.exposeInMainWorld('gitPensive', {

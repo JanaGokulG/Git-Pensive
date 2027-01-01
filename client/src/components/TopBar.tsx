@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
+  BookOpen,
+  Download,
   GitBranch,
   Globe,
   ListTree,
@@ -35,6 +37,9 @@ interface TopBarProps {
   onToggleOrientation: () => void;
   syncing: boolean;
   onSync: () => void;
+  onOpenTour: () => void;
+  onCheckUpdates: () => void;
+  hasUpdateAvailable?: boolean;
 }
 
 export function TopBar({
@@ -52,6 +57,9 @@ export function TopBar({
   onToggleDeployedOnly,
   syncing,
   onSync,
+  onOpenTour,
+  onCheckUpdates,
+  hasUpdateAvailable,
 }: TopBarProps) {
   const branchOptions = useMemo(
     () => [
@@ -134,119 +142,159 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right: Filters + Map/Rail toggle + Sync */}
-      {repo && (
-        <div className="flex items-center gap-2">
-          {activeTab === 'graph' && (
-            <>
-              <div className="relative hidden md:block">
-                <Search
-                  className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5"
-                  style={{ color: 'var(--text-muted)' }}
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Revelio — search SHA, message, author..."
-                  className="w-52 rounded-lg border pl-8 pr-3 py-1.5 text-xs focus:outline-none"
+      {/* Right: Filters + Map/Rail toggle + Sync + Tour + Updates */}
+      <div className="flex items-center gap-2">
+        {repo && (
+          <>
+            {activeTab === 'graph' && (
+              <>
+                <div className="relative hidden md:block">
+                  <Search
+                    className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5"
+                    style={{ color: 'var(--text-muted)' }}
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => onSearchChange(e.target.value)}
+                    placeholder="Revelio — search SHA, message, author..."
+                    className="w-48 rounded-lg border pl-8 pr-3 py-1.5 text-xs focus:outline-none"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-hairline)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                {/* Map (default) vs Rail view switcher with wand-trail glide */}
+                <div
+                  className="flex items-center rounded-lg border p-0.5"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-hairline)',
-                    color: 'var(--text-primary)',
                   }}
-                />
-              </div>
+                >
+                  {(
+                    [
+                      { id: 'canvas', label: 'Map', icon: <Network className="h-3.5 w-3.5" /> },
+                      { id: 'rail', label: 'Rail', icon: <ListTree className="h-3.5 w-3.5" /> },
+                    ] as const
+                  ).map((mode) => {
+                    const active = graphMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        onClick={() => onChangeGraphMode(mode.id)}
+                        className="relative inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
+                        style={{
+                          color: active ? 'var(--accent)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="wandTrailGraphMode"
+                            transition={WIZARD_SPRING}
+                            className="absolute inset-0 rounded-md"
+                            style={{ backgroundColor: 'var(--bg-elevated)' }}
+                          />
+                        )}
+                        <span className="relative z-10 inline-flex items-center gap-1">
+                          {mode.icon}
+                          {mode.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              {/* Map (default) vs Rail view switcher with wand-trail glide */}
-              <div
-                className="flex items-center rounded-lg border p-0.5"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-hairline)',
-                }}
-              >
-                {(
-                  [
-                    { id: 'canvas', label: 'Map', icon: <Network className="h-3.5 w-3.5" /> },
-                    { id: 'rail', label: 'Rail', icon: <ListTree className="h-3.5 w-3.5" /> },
-                  ] as const
-                ).map((mode) => {
-                  const active = graphMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      onClick={() => onChangeGraphMode(mode.id)}
-                      className="relative inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer"
-                      style={{
-                        color: active ? 'var(--accent)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="wandTrailGraphMode"
-                          transition={WIZARD_SPRING}
-                          className="absolute inset-0 rounded-md"
-                          style={{ backgroundColor: 'var(--bg-elevated)' }}
-                        />
-                      )}
-                      <span className="relative z-10 inline-flex items-center gap-1">
-                        {mode.icon}
-                        {mode.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                {graphMode === 'canvas' && (
+                  <SelectDropdown
+                    value={selectedBranch}
+                    options={branchOptions}
+                    onChange={onBranchChange}
+                    className="w-36"
+                    align="right"
+                  />
+                )}
 
-              {graphMode === 'canvas' && (
-                <SelectDropdown
-                  value={selectedBranch}
-                  options={branchOptions}
-                  onChange={onBranchChange}
-                  className="w-36"
-                  align="right"
-                />
-              )}
-
-              <motion.button
-                whileTap={{ scale: 0.96 }}
-                onClick={onToggleDeployedOnly}
-                className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: deployedOnly ? 'var(--sage-soft)' : 'var(--bg-canvas)',
-                  borderColor: deployedOnly ? 'var(--sage)' : 'var(--border-hairline)',
-                  color: deployedOnly ? 'var(--sage)' : 'var(--text-secondary)',
-                }}
-                title="Show only commits with live Portkey deployments"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">Portkeys</span>
-              </motion.button>
-            </>
-          )}
-
-          <motion.button
-            whileTap={{ scale: 0.96 }}
-            onClick={onSync}
-            disabled={syncing}
-            className="lumos-btn inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
-            style={{
-              backgroundColor: 'var(--accent-soft)',
-              borderColor: 'var(--accent)',
-              color: 'var(--accent)',
-            }}
-            title="Accio latest branches, commits, CI checks, PRs, and deployments"
-          >
-            {syncing ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <WandSparkIcon className="h-3.5 w-3.5" />
+                <motion.button
+                  whileTap={{ scale: 0.96 }}
+                  onClick={onToggleDeployedOnly}
+                  className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: deployedOnly ? 'var(--sage-soft)' : 'var(--bg-canvas)',
+                    borderColor: deployedOnly ? 'var(--sage)' : 'var(--border-hairline)',
+                    color: deployedOnly ? 'var(--sage)' : 'var(--text-secondary)',
+                  }}
+                  title="Show only commits with live Portkey deployments"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Portkeys</span>
+                </motion.button>
+              </>
             )}
-            <span>{syncing ? 'Summoning...' : 'Accio Sync'}</span>
-          </motion.button>
-        </div>
-      )}
+
+            <motion.button
+              whileTap={{ scale: 0.96 }}
+              onClick={onSync}
+              disabled={syncing}
+              className="lumos-btn inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent)',
+                color: 'var(--accent)',
+              }}
+              title="Accio latest branches, commits, CI checks, PRs, and deployments"
+            >
+              {syncing ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <WandSparkIcon className="h-3.5 w-3.5" />
+              )}
+              <span>{syncing ? 'Summoning...' : 'Accio Sync'}</span>
+            </motion.button>
+          </>
+        )}
+
+        {/* Wizarding Tour Button */}
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={onOpenTour}
+          className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            borderColor: 'var(--border-hairline)',
+            color: 'var(--text-secondary)',
+          }}
+          title="Marauder's Guide — Replay the Wizarding Tour"
+        >
+          <BookOpen className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+          <span className="hidden 2xl:inline">Tour</span>
+        </motion.button>
+
+        {/* Check for Updates Button */}
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={onCheckUpdates}
+          className="relative inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+          style={{
+            backgroundColor: hasUpdateAvailable ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+            borderColor: hasUpdateAvailable ? 'var(--accent)' : 'var(--border-hairline)',
+            color: hasUpdateAvailable ? 'var(--accent)' : 'var(--text-secondary)',
+          }}
+          title="Owl Post — Check for the latest Git Pensive update"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Updates</span>
+          {hasUpdateAvailable && (
+            <span
+              className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border"
+              style={{ backgroundColor: 'var(--accent)', borderColor: 'var(--bg-surface)' }}
+            />
+          )}
+        </motion.button>
+      </div>
     </header>
   );
 }

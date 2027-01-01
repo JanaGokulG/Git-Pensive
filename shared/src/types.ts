@@ -204,3 +204,27 @@ export interface ApiErrorPayload {
   statusCode: number;
 }
 
+export interface UpdateCheckResult {
+  status: 'up-to-date' | 'update-available' | 'error';
+  currentVersion: string;
+  latestVersion?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  releaseUrl?: string;
+  downloadUrl?: string;
+  assetName?: string;
+  errorMessage?: string;
+}
+
+export interface UpdateDownloadRequest {
+  downloadUrl?: string;
+  assetName?: string;
+  releaseUrl?: string;
+}
+
+export interface UpdateDownloadResult {
+  started: boolean;
+  mode: 'installer' | 'browser';
+  message: string;
+}
+

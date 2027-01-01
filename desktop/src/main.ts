@@ -4,7 +4,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { BrowserWindow as BrowserWindowType } from 'electron';
-import type { ApiErrorPayload } from '@git-pensive/shared';
+import type {
+  ApiErrorPayload,
+  UpdateCheckResult,
+  UpdateDownloadRequest,
+  UpdateDownloadResult,
+} from '@git-pensive/shared';
 import type { CompareParams, CreateDeploymentInput } from '@git-pensive/server/desktop-api';
 
 // Silence Node's harmless ExperimentalWarning for built-in node:sqlite
@@ -81,31 +86,140 @@ function isNewerVersion(latestTag: string, currentVersion: string): boolean {
   return false;
 }
 
-async function setupAutoUpdater(): Promise<void> {
-  if (!app.isPackaged) return;
+const RELEASES_LATEST_URL =
+  'https://api.github.com/repos/JanaGokulG/Git-Pensive/releases/latest';
+
+async function checkForUpdates(): Promise<UpdateCheckResult> {
+  const currentVersion = app.getVersion();
   try {
-    const res = await fetch('https://api.github.com/repos/JanaGokulG/Git-Pensive/releases/latest', {
+    const res = await fetch(RELEASES_LATEST_URL, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Git-Pensive-Desktop' },
     });
-    if (!res.ok) return;
+    if (res.status === 404) {
+      return {
+        status: 'up-to-date',
+        currentVersion,
+        latestVersion: `v${currentVersion}`,
+        releaseUrl: 'https://github.com/JanaGokulG/Git-Pensive/releases',
+      };
+    }
+    if (!res.ok) {
+      return {
+        status: 'error',
+        currentVersion,
+        errorMessage: `GitHub Releases returned status ${res.status}`,
+      };
+    }
 
     const release = (await res.json()) as {
       tag_name?: string;
+      name?: string;
+      body?: string;
       html_url?: string;
       assets?: Array<{ name: string; browser_download_url: string }>;
     };
-    const latestTag = release.tag_name;
-    if (!latestTag || !isNewerVersion(latestTag, app.getVersion())) return;
 
-    const winSetupAsset = release.assets?.find((a) => /setup.*\.exe$/i.test(a.name));
+    const latestTag = release.tag_name;
+    if (!latestTag) {
+      return {
+        status: 'up-to-date',
+        currentVersion,
+        releaseUrl: release.html_url ?? 'https://github.com/JanaGokulG/Git-Pensive/releases',
+      };
+    }
+
+    const assets = release.assets ?? [];
+    const matchedAsset =
+      process.platform === 'win32'
+        ? assets.find((a) => /setup.*\.exe$/i.test(a.name))
+        : process.platform === 'linux'
+          ? assets.find((a) => /\.AppImage$/i.test(a.name)) ??
+            assets.find((a) => /\.deb$/i.test(a.name))
+          : undefined;
+
+    if (!isNewerVersion(latestTag, currentVersion)) {
+      return {
+        status: 'up-to-date',
+        currentVersion,
+        latestVersion: latestTag,
+        releaseName: release.name,
+        releaseNotes: release.body,
+        releaseUrl: release.html_url,
+      };
+    }
+
+    return {
+      status: 'update-available',
+      currentVersion,
+      latestVersion: latestTag,
+      releaseName: release.name || `Git Pensive ${latestTag}`,
+      releaseNotes: release.body,
+      releaseUrl: release.html_url,
+      downloadUrl: matchedAsset?.browser_download_url,
+      assetName: matchedAsset?.name,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      currentVersion,
+      errorMessage:
+        err instanceof Error ? err.message : 'Unable to reach GitHub Releases right now.',
+    };
+  }
+}
+
+async function downloadAndInstallUpdate(
+  req: UpdateDownloadRequest
+): Promise<UpdateDownloadResult> {
+  if (process.platform === 'win32' && req.downloadUrl && req.assetName) {
+    const dlRes = await fetch(req.downloadUrl);
+    if (!dlRes.ok) {
+      const fallback = req.releaseUrl || req.downloadUrl;
+      if (fallback) void shell.openExternal(fallback);
+      return {
+        started: true,
+        mode: 'browser',
+        message: 'Opened release download in your browser.',
+      };
+    }
+    const safeName = path.basename(req.assetName);
+    const installerPath = path.join(os.tmpdir(), safeName);
+    const buffer = Buffer.from(await dlRes.arrayBuffer());
+    fs.writeFileSync(installerPath, buffer);
+    closeDatabaseFn?.();
+    await shell.openPath(installerPath);
+    setTimeout(() => app.quit(), 400);
+    return {
+      started: true,
+      mode: 'installer',
+      message: `Launching ${safeName}…`,
+    };
+  }
+
+  const targetUrl =
+    req.downloadUrl || req.releaseUrl || 'https://github.com/JanaGokulG/Git-Pensive/releases';
+  await shell.openExternal(targetUrl);
+  return {
+    started: true,
+    mode: 'browser',
+    message: 'Opened the latest release download in your browser.',
+  };
+}
+
+async function setupAutoUpdater(): Promise<void> {
+  if (!app.isPackaged) return;
+  try {
+    const check = await checkForUpdates();
+    if (check.status !== 'update-available' || !check.latestVersion) return;
+
     const targetWin = mainWindow ?? undefined;
 
     const { response } = await dialog.showMessageBox(targetWin as BrowserWindowType, {
       type: 'info',
       title: 'Update Available',
-      message: `Git Pensive ${latestTag} is available (you have v${app.getVersion()}).`,
+      message: `Git Pensive ${check.latestVersion} is available (you have v${check.currentVersion}).`,
       detail:
-        process.platform === 'win32' && winSetupAsset
+        process.platform === 'win32' && check.downloadUrl
           ? 'Click "Download & Update" to download the installer and update automatically.'
           : 'Click "Download & Update" to open the latest release page.',
       buttons: ['Download & Update', 'Later'],
@@ -115,21 +229,11 @@ async function setupAutoUpdater(): Promise<void> {
 
     if (response !== 0) return;
 
-    if (process.platform === 'win32' && winSetupAsset) {
-      const dlRes = await fetch(winSetupAsset.browser_download_url);
-      if (!dlRes.ok) {
-        if (release.html_url) void shell.openExternal(release.html_url);
-        return;
-      }
-      const installerPath = path.join(os.tmpdir(), winSetupAsset.name);
-      const buffer = Buffer.from(await dlRes.arrayBuffer());
-      fs.writeFileSync(installerPath, buffer);
-      closeDatabaseFn?.();
-      await shell.openPath(installerPath);
-      app.quit();
-    } else if (release.html_url) {
-      void shell.openExternal(release.html_url);
-    }
+    await downloadAndInstallUpdate({
+      downloadUrl: check.downloadUrl,
+      assetName: check.assetName,
+      releaseUrl: check.releaseUrl,
+    });
   } catch {
     // Silently ignore offline or rate-limit errors so they never interrupt startup
   }
@@ -277,6 +381,10 @@ if (gotSingleInstanceLock) {
         }
         return { ok: true };
       });
+      registerHandler('gitPensive:checkForUpdates', () => checkForUpdates());
+      registerHandler('gitPensive:downloadUpdate', (req: UpdateDownloadRequest) =>
+        downloadAndInstallUpdate(req)
+      );
 
       mainWindow = createWindow();
       void setupAutoUpdater();
