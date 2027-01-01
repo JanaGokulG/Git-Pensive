@@ -220,3 +220,4 @@ docker compose down        # stops containers, keeps volumes intact
 - [ ] Restrict firewall access on port `3000` (or `443`) strictly to your intranet IP range/VLAN.
 - [ ] Use HTTPS via Nginx/Caddy if users enter GitHub Personal Access Tokens from other machines on the LAN.
 - [ ] Note that Git Pensive stores a single encrypted GitHub PAT in the Token Vault per deployment instance; for team-wide intranet usage, consider using a dedicated read-only service/bot GitHub PAT with minimal scopes (`repo`, `read:user`).
+
